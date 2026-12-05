@@ -62,7 +62,9 @@
 /* Click-through FX Overlay */
 #vohad-fx-overlay {
     position: fixed;
-    inset: 0;
+    inset: 0 0 auto;
+    height: 100vh;
+    height: 100dvh;
     pointer-events: none;
     z-index: 9999;
     overflow: hidden;
