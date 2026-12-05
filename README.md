@@ -12,6 +12,8 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 2. Paste this repository's GitHub URL and click **Save**.
 3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles.
 
+In **Model Switcher**, select your existing SillyTavern profiles from the **Story Profile** and **Combat Profile** dropdowns. Create new profiles in SillyTavern's **API Connections** menu.
+
 Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle audio and effects and return to the Story profile if Companion switched you to Combat. A new combat marker in a later message can start the effects again.
 
 Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.

@@ -1,6 +1,6 @@
 import { eventSource, event_types, saveSettingsDebounced } from '../../../../script.js';
 import { extension_settings, getContext } from '../../../extensions.js';
-import { updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
+import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
@@ -169,6 +169,42 @@ function addStopBattleButton() {
     menu.appendChild(button);
 }
 
+function bindProfileDropdowns(settings) {
+    const dropdowns = document.querySelectorAll('.vohad-profile-select');
+
+    const refresh = () => {
+        const profiles = [...getConnectionProfiles()].sort((a, b) => a.name.localeCompare(b.name));
+        for (const dropdown of dropdowns) {
+            const key = dropdown.dataset.profileSetting;
+            const savedChoice = settings.modelSwitcher[key];
+            const selectedProfile = resolveConnectionProfile(savedChoice || DEFAULT_SETTINGS.modelSwitcher[key]);
+            const placeholder = new Option(profiles.length ? 'Select a Connection Profile' : 'No Connection Profiles yet', '');
+            placeholder.disabled = true;
+            dropdown.replaceChildren(placeholder, ...profiles.map((profile) => new Option(profile.name, profile.id)));
+            dropdown.value = selectedProfile?.id ?? '';
+            dropdown.disabled = profiles.length === 0;
+
+            if (selectedProfile && selectedProfile.id !== savedChoice) {
+                settings.modelSwitcher[key] = selectedProfile.id;
+                saveSettingsDebounced();
+            }
+        }
+    };
+
+    for (const dropdown of dropdowns) {
+        dropdown.addEventListener('change', () => {
+            settings.modelSwitcher[dropdown.dataset.profileSetting] = dropdown.value;
+            saveSettingsDebounced();
+        });
+    }
+
+    refresh();
+    eventSource.on(event_types.APP_READY, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_CREATED, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_DELETED, refresh);
+}
+
 function bindSettingsUI() {
     const settings = getSettings();
 
@@ -199,8 +235,7 @@ function bindSettingsUI() {
 
     // Model Switcher
     bindCheckbox('#vohad_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
-    bindInput('#vohad_ms_story', () => settings.modelSwitcher.storyProfile, (v) => { settings.modelSwitcher.storyProfile = v; });
-    bindInput('#vohad_ms_combat', () => settings.modelSwitcher.combatProfile, (v) => { settings.modelSwitcher.combatProfile = v; });
+    bindProfileDropdowns(settings);
     bindCheckbox('#vohad_ms_toast', () => settings.modelSwitcher.showToast, (v) => { settings.modelSwitcher.showToast = v; });
 
     document.querySelectorAll('.vohad-keep-story-class').forEach((cb) => {
