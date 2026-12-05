@@ -1,8 +1,10 @@
+import { eventSource, event_types, saveSettings, saveSettingsDebounced } from '../../../../../script.js';
 import { uploadFileAttachment } from '../../../../chats.js';
-import { getBase64Async, uuidv4 } from '../../../../utils.js';
+import { cancelDebounce, getBase64Async, uuidv4 } from '../../../../utils.js';
 
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.opus', '.m4a', '.aac', '.flac'];
 const MAX_AUDIO_BYTES = 50_000_000;
+let pendingSettingsSave = Promise.resolve();
 
 async function uploadAudio(file) {
     const extension = file.name.match(/\.[^.]+$/)?.[0].toLowerCase();
@@ -19,6 +21,26 @@ async function uploadAudio(file) {
     const path = await uploadFileAttachment(filename, dataUrl.slice(dataUrl.indexOf(',') + 1));
     if (!path) throw new Error('Upload failed. Check the connection and try again.');
     return path;
+}
+
+function saveAudioAssignment() {
+    // SillyTavern saves all extension settings together, so serialize upload saves.
+    const save = pendingSettingsSave.then(async () => {
+        let confirmed = false;
+        const confirmSave = () => { confirmed = true; };
+        eventSource.on(event_types.SETTINGS_UPDATED, confirmSave);
+        try {
+            cancelDebounce(saveSettingsDebounced);
+            await saveSettings();
+        } finally {
+            eventSource.removeListener(event_types.SETTINGS_UPDATED, confirmSave);
+        }
+        if (!confirmed) {
+            throw new Error('SillyTavern has not confirmed the track assignment was saved. Try again before refreshing.');
+        }
+    });
+    pendingSettingsSave = save.catch(() => {});
+    return save;
 }
 
 export function bindAudioUpload(input, onUpload) {
@@ -56,6 +78,8 @@ export function bindAudioUpload(input, onUpload) {
         try {
             input.value = await uploadAudio(file);
             input.dispatchEvent(new Event('input'));
+            status.textContent = `Saving ${file.name}…`;
+            await saveAudioAssignment();
             status.textContent = `Uploaded ${file.name}.`;
             onUpload?.();
         } catch (error) {
