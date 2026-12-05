@@ -90,14 +90,14 @@ function parseCombatStateFromChat() {
         if (!message?.mes || message.is_user || message.is_system) continue;
 
         const text = message.mes;
-        const isResult = text.includes('<!-- VOHD_RESULT_START -->');
-        const isGameOver = text.includes('<!-- game_over -->');
+        const isResult = /<!--\s*VOHD_RESULT_START\s*-->/i.test(text);
+        const isGameOver = /<!--\s*game_over\s*-->/i.test(text);
         if (isResult || isGameOver) {
             return combatState ?? { ...IDLE_STATE, isResult, isGameOver };
         }
 
-        const isDefense = text.includes('<!-- VOHD_DEFENSE_START -->');
-        if (!isDefense && !text.includes('<!-- VOHD_PLAYER_START -->')) continue;
+        const isDefense = /<!--\s*VOHD_DEFENSE_START\s*-->/i.test(text);
+        if (!isDefense && !/<!--\s*VOHD_PLAYER_START\s*-->/i.test(text)) continue;
 
         // Keep the newest phase, looking farther back only if its class is missing.
         combatState ??= {

@@ -6,7 +6,7 @@ Modular SillyTavern third-party extension for the **Voyage of Hopes and Dreams (
 ## State Detection (Core Engine)
 Listens to `MESSAGE_RECEIVED`, `MESSAGE_SWIPED`, `MESSAGE_DELETED`, and `CHAT_CHANGED`. Uses the newest VOHAD combat marker in assistant messages, so regular conversation leaves the current phase and battle effects in place. Encounter cues play when combat begins. Defense shake plays when entering the Defense Phase. Deleting messages or switching chats restores the resulting state without replaying one-shot cues.
 
-Recognized markers:
+Recognized markers accept optional whitespace inside the comment and are case-insensitive:
 - **Player Phase (`inCombat = true`)**: `<!-- VOHD_PLAYER_START -->`
 - **Defense Phase (`inCombat = true`, `isDefense = true`)**: `<!-- VOHD_DEFENSE_START -->`
 - **Combat Ended (`inCombat = false`)**: `<!-- VOHD_RESULT_START -->`

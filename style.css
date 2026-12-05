@@ -165,6 +165,14 @@ body.vohad-gameover-dim #vohad-fx-overlay .vohad-fx-ambient {
 .vohad-audio-pill.hidden {
     display: none;
 }
+.vohad-audio-pill .vohad-pill-play {
+    color: #fff;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 999px;
+    padding: 4px 8px;
+    cursor: pointer;
+}
 .vohad-audio-pill .vohad-pill-mute {
     background: none;
     border: none;

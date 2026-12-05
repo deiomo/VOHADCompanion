@@ -1,6 +1,9 @@
 import { executeSlashCommandsWithOptions } from '../../../../slash-commands.js';
+import { extension_settings } from '../../../../extensions.js';
 
 let activeMode = 'story'; // 'story' | 'combat'
+let activeProfileName = null;
+let failedProfileName = null;
 let pendingSwitch = Promise.resolve();
 
 export async function updateProfileForState(state, settings) {
@@ -20,27 +23,41 @@ export async function updateProfileForState(state, settings) {
 }
 
 export function switchProfile(targetMode, settings) {
-    if (activeMode === targetMode) return pendingSwitch;
-
     const profileName = targetMode === 'combat'
         ? (settings.modelSwitcher.combatProfile || 'Combat').trim()
         : (settings.modelSwitcher.storyProfile || 'Story').trim();
 
     if (!profileName) return;
 
-    activeMode = targetMode;
-
     pendingSwitch = pendingSwitch.then(async () => {
+        if (activeMode === targetMode && (!activeProfileName || activeProfileName === profileName)) return;
+
         try {
-            await executeSlashCommandsWithOptions(`/profile ${profileName}`, {
-                showOutput: false,
+            const profiles = extension_settings.connectionManager?.profiles;
+            if (!profiles?.some((profile) => profile.name === profileName)) {
+                throw new Error('No Connection Profile has that name.');
+            }
+            const result = await executeSlashCommandsWithOptions(`/profile ${profileName}`, {
+                handleParserErrors: false,
             });
+            if (result?.isAborted || result?.pipe !== profileName) {
+                throw new Error('SillyTavern did not confirm the requested profile.');
+            }
+            activeMode = targetMode;
+            activeProfileName = profileName;
+            failedProfileName = null;
             console.log(`[VOHAD Companion] Switched Connection Profile -> ${profileName}`);
             if (settings.modelSwitcher.showToast && typeof toastr !== 'undefined') {
                 toastr.info(`Switched profile to ${profileName}`, 'VOHAD Companion', { timeOut: 2500 });
             }
         } catch (err) {
-            console.error(`[VOHAD Companion] Failed to switch profile to "${profileName}":`, err);
+            if (failedProfileName !== profileName) {
+                failedProfileName = profileName;
+                console.error(`[VOHAD Companion] Failed to switch profile to "${profileName}":`, err);
+                if (typeof toastr !== 'undefined') {
+                    toastr.warning(`Could not switch to "${profileName}". Check the Connection Profile name in VOHAD Companion.`, 'VOHAD Companion');
+                }
+            }
         }
     });
     return pendingSwitch;
@@ -48,4 +65,6 @@ export function switchProfile(targetMode, settings) {
 
 export function resetProfileState() {
     activeMode = 'story';
+    activeProfileName = null;
+    failedProfileName = null;
 }

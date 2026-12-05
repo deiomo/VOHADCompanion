@@ -68,12 +68,18 @@ function ensureAudioPill(settings, onSettingsChange) {
     pillEl.id = 'vohad-audio-pill';
     pillEl.className = 'vohad-audio-pill hidden';
     pillEl.innerHTML = `
+        <button type="button" class="vohad-pill-play" hidden>Play Battle Music</button>
         <button type="button" class="vohad-pill-mute" title="Mute / Unmute Battle Audio">🔊</button>
         <input type="range" class="vohad-pill-vol" min="0" max="1" step="0.05" value="${settings.audio.volume}">
     `;
 
     const muteBtn = pillEl.querySelector('.vohad-pill-mute');
     const volSlider = pillEl.querySelector('.vohad-pill-vol');
+    const playBtn = pillEl.querySelector('.vohad-pill-play');
+
+    playBtn.addEventListener('click', () => {
+        if (currentTrackUrl) startBgm(settings);
+    });
 
     muteBtn.addEventListener('click', () => {
         isMuted = !isMuted;
@@ -108,6 +114,27 @@ function syncPillVisibility(visible, settings, onSettingsChange) {
     if (volSlider) volSlider.value = String(settings.audio.volume);
 }
 
+function startBgm(settings, fadeMs = 0) {
+    const trackUrl = currentTrackUrl;
+    const source = bgm.src;
+    const playBtn = pillEl.querySelector('.vohad-pill-play');
+    bgm.volume = fadeMs ? 0 : getEffectiveVolume(settings);
+    bgm.play().then(() => {
+        if (currentTrackUrl !== trackUrl || bgm.src !== source) return;
+        playBtn.hidden = true;
+        if (fadeMs) fadeAudio(bgm, getEffectiveVolume(settings), fadeMs);
+    }).catch((error) => {
+        if (currentTrackUrl !== trackUrl || bgm.src !== source || error.name === 'AbortError') return;
+        if (error.name !== 'NotAllowedError' && playBtn.hidden) {
+            console.warn('[VOHAD Companion] Could not play the battle track.', error);
+            if (typeof toastr !== 'undefined') {
+                toastr.warning('Could not play the battle track. Check the uploaded file or audio URL.', 'VOHAD Companion');
+            }
+        }
+        playBtn.hidden = false;
+    });
+}
+
 export function updateAudioForState(state, prevState, settings, onSettingsChange) {
     if (!settings.enabled || !settings.audio.enabled) {
         stopAllAudio();
@@ -128,28 +155,21 @@ export function updateAudioForState(state, prevState, settings, onSettingsChange
 
         if (desiredUrl && desiredUrl !== currentTrackUrl) {
             currentTrackUrl = desiredUrl;
-            const targetVol = getEffectiveVolume(settings);
+            syncPillVisibility(true, settings, onSettingsChange);
+            pillEl.querySelector('.vohad-pill-play').hidden = true;
 
             if (!bgm.paused && bgm.src) {
                 fadeAudio(bgm, 0, 350, () => {
                     bgm.src = desiredUrl;
-                    bgm.volume = 0;
-                    bgm.play().then(() => {
-                        fadeAudio(bgm, targetVol, 500);
-                    }).catch(() => {});
+                    startBgm(settings, 500);
                 });
             } else {
                 bgm.src = desiredUrl;
-                bgm.volume = 0;
-                bgm.play().then(() => {
-                    fadeAudio(bgm, targetVol, 600);
-                }).catch(() => {});
+                startBgm(settings, 600);
             }
-            syncPillVisibility(true, settings, onSettingsChange);
         } else if (desiredUrl && bgm.paused) {
-            bgm.volume = getEffectiveVolume(settings);
-            bgm.play().catch(() => {});
             syncPillVisibility(true, settings, onSettingsChange);
+            startBgm(settings);
         }
     } else {
         // Combat ended or not in combat
