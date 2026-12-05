@@ -13,3 +13,5 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles.
 
 Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle audio and effects and return to the Story profile if Companion switched you to Combat. A new combat marker in a later message can start the effects again.
+
+Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.

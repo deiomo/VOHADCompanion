@@ -51,39 +51,40 @@
                 <label for="vohad_audio_volume">Volume (<span id="vohad_audio_volume_val">50%</span>)</label>
                 <input id="vohad_audio_volume" type="range" min="0" max="1" step="0.05" />
             </div>
-            <div class="vohad-sublabel">BGM Tracks (URL or filename inside <code>audio/</code>):</div>
+            <p class="vohad-sublabel">Upload audio files up to 50 MB, paste a URL, or enter a filename from <code>audio/</code>.</p>
+            <div class="vohad-sublabel">BGM Tracks</div>
             <div class="vohad-field-row">
-                <label>Normal Battle</label>
-                <input type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
+                <label for="vohad_track_normal">Normal Battle</label>
+                <input id="vohad_track_normal" type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
             </div>
             <div class="vohad-field-row">
-                <label>Mini-Boss</label>
-                <input type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
+                <label for="vohad_track_miniboss">Mini-Boss</label>
+                <input id="vohad_track_miniboss" type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
             </div>
             <div class="vohad-field-row">
-                <label>Boss</label>
-                <input type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
+                <label for="vohad_track_boss">Boss</label>
+                <input id="vohad_track_boss" type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
             </div>
             <div class="vohad-field-row">
-                <label>Climax Battle</label>
-                <input type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
+                <label for="vohad_track_climax">Climax Battle</label>
+                <input id="vohad_track_climax" type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
             </div>
             <div class="vohad-field-row">
-                <label>Hopes &amp; Dreams</label>
-                <input type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
+                <label for="vohad_track_hopes">Hopes &amp; Dreams</label>
+                <input id="vohad_track_hopes" type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
             </div>
             <div class="vohad-sublabel">One-Shot Cues:</div>
             <div class="vohad-field-row">
                 <label for="vohad_cue_encounter">Encounter SFX</label>
-                <input id="vohad_cue_encounter" type="text" class="text_pole" placeholder="encounter.mp3" />
+                <input id="vohad_cue_encounter" type="text" class="text_pole vohad-cue-input" placeholder="encounter.mp3" />
             </div>
             <div class="vohad-field-row">
                 <label for="vohad_cue_victory">Victory Sting</label>
-                <input id="vohad_cue_victory" type="text" class="text_pole" placeholder="victory.mp3" />
+                <input id="vohad_cue_victory" type="text" class="text_pole vohad-cue-input" placeholder="victory.mp3" />
             </div>
             <div class="vohad-field-row">
                 <label for="vohad_cue_gameover">Game Over</label>
-                <input id="vohad_cue_gameover" type="text" class="text_pole" placeholder="gameover.mp3" />
+                <input id="vohad_cue_gameover" type="text" class="text_pole vohad-cue-input" placeholder="gameover.mp3" />
             </div>
 
             <hr />

@@ -21,6 +21,26 @@
     gap: 4px;
 }
 
+.vohad-audio-source {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vohad-audio-source .text_pole {
+    flex: 1;
+    min-width: 0;
+}
+
+.vohad-upload-status {
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+}
+
+.vohad-upload-status:empty {
+    display: none;
+}
+
 #vohad-stop-battle {
     width: 100%;
     padding: 5px;

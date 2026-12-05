@@ -2,6 +2,7 @@ import { eventSource, event_types, saveSettingsDebounced } from '../../../../scr
 import { extension_settings, getContext } from '../../../extensions.js';
 import { updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
+import { bindAudioUpload } from './modules/audioUpload.js';
 import { updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 
 const EXTENSION_NAME = 'vohad-companion';
@@ -240,6 +241,9 @@ function bindSettingsUI() {
     bindInput('#vohad_cue_encounter', () => settings.audio.cues.encounter, (v) => { settings.audio.cues.encounter = v; });
     bindInput('#vohad_cue_victory', () => settings.audio.cues.victory, (v) => { settings.audio.cues.victory = v; });
     bindInput('#vohad_cue_gameover', () => settings.audio.cues.gameOver, (v) => { settings.audio.cues.gameOver = v; });
+
+    document.querySelectorAll('.vohad-track-input').forEach((input) => bindAudioUpload(input, evaluateState));
+    document.querySelectorAll('.vohad-cue-input').forEach((input) => bindAudioUpload(input));
 
     // Visual FX
     bindCheckbox('#vohad_fx_enabled', () => settings.visualFx.enabled, (v) => { settings.visualFx.enabled = v; }, evaluateState);
