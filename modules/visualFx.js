@@ -1,6 +1,7 @@
 export const DEFAULT_VISUAL_THEME = 'undertale';
 export const VISUAL_THEMES = {
     [DEFAULT_VISUAL_THEME]: 'Undertale (default)',
+    starfall: 'Starfall',
 };
 
 let overlayRoot = null;

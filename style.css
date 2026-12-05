@@ -148,6 +148,81 @@ body[data-vohad-theme="undertale"].vohad-gameover-dim #vohad-fx-overlay .vohad-f
     background: rgba(0, 0, 0, 0.45);
 }
 
+/* Starfall */
+body[data-vohad-theme="starfall"] .vohad-fx-encounter {
+    background:
+        linear-gradient(118deg, transparent 41%, rgba(126, 239, 255, 0.34) 41% 42%, transparent 42%),
+        linear-gradient(118deg, transparent 57%, rgba(255, 215, 131, 0.32) 57% 58%, transparent 58%),
+        radial-gradient(ellipse at center, rgba(70, 54, 151, 0.9), rgba(12, 10, 38, 0.97) 72%);
+}
+
+body[data-vohad-theme="starfall"] .vohad-fx-soul {
+    --vohad-starfall-symbol-size: clamp(64px, 17vmin, 128px);
+    width: var(--vohad-starfall-symbol-size);
+    height: var(--vohad-starfall-symbol-size);
+    font-size: 0;
+    background: linear-gradient(145deg, #95f2ff 14%, #f3faff 48%, #ffce80 80%);
+    clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 64%, 50% 100%, 38% 64%, 0 50%, 38% 36%);
+}
+
+body[data-vohad-theme="starfall"] .vohad-fx-encounter.active {
+    animation: vohad-starfall-encounter 0.6s ease-out both;
+}
+
+@keyframes vohad-starfall-encounter {
+    0% { opacity: 0; clip-path: inset(49% 0); }
+    28% { opacity: 0.94; clip-path: inset(0); }
+    58% { opacity: 0.86; clip-path: inset(0); }
+    100% { opacity: 0; clip-path: inset(0); }
+}
+
+body[data-vohad-theme="starfall"].vohad-defense-shake,
+body[data-vohad-theme="starfall"] .vohad-defense-shake {
+    animation: vohad-starfall-deflect 0.4s ease-out both;
+}
+
+@keyframes vohad-starfall-deflect {
+    18% { transform: translate3d(6px, -3px, 0); }
+    42% { transform: translate3d(-4px, 2px, 0); }
+    68% { transform: translate3d(2px, -1px, 0); }
+}
+
+body[data-vohad-theme="starfall"][data-vohad-class="BOSS"] {
+    --vohad-starfall-rim: 164, 144, 255;
+    --vohad-starfall-accent: 115, 221, 255;
+}
+
+body[data-vohad-theme="starfall"][data-vohad-class="CLIMAX BATTLE"] {
+    --vohad-starfall-rim: 242, 162, 95;
+    --vohad-starfall-accent: 255, 218, 142;
+}
+
+body[data-vohad-theme="starfall"][data-vohad-class="BATTLE OF HOPES AND DREAMS"] {
+    --vohad-starfall-rim: 95, 214, 235;
+    --vohad-starfall-accent: 239, 191, 255;
+}
+
+body[data-vohad-theme="starfall"].vohad-combat-active.vohad-ambient-enabled:is(
+    [data-vohad-class="BOSS"], [data-vohad-class="CLIMAX BATTLE"], [data-vohad-class="BATTLE OF HOPES AND DREAMS"]
+) .vohad-fx-ambient {
+    opacity: 1;
+    background:
+        linear-gradient(135deg, rgba(var(--vohad-starfall-accent), 0.52) 14%, transparent 14%) top left / 16vmin 16vmin no-repeat,
+        linear-gradient(315deg, rgba(var(--vohad-starfall-accent), 0.52) 14%, transparent 14%) bottom right / 16vmin 16vmin no-repeat;
+    box-shadow: inset 0 0 48px rgba(var(--vohad-starfall-rim), 0.3);
+    animation: vohad-starfall-glow 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes vohad-starfall-glow {
+    from { box-shadow: inset 0 0 48px rgba(var(--vohad-starfall-rim), 0.3); }
+    to { box-shadow: inset 0 0 86px rgba(var(--vohad-starfall-rim), 0.54); }
+}
+
+body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx-ambient {
+    opacity: 1;
+    background: radial-gradient(ellipse at center, rgba(9, 12, 40, 0.36), rgba(6, 5, 22, 0.78));
+}
+
 /* Floating Audio Pill */
 .vohad-audio-pill {
     position: fixed;
