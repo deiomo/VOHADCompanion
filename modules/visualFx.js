@@ -1,6 +1,15 @@
+export const DEFAULT_VISUAL_THEME = 'undertale';
+export const VISUAL_THEMES = {
+    [DEFAULT_VISUAL_THEME]: 'Undertale (default)',
+};
+
 let overlayRoot = null;
 let flashTimeout = null;
 let shakeTimeout = null;
+
+export function resolveVisualTheme(theme) {
+    return typeof theme === 'string' && Object.hasOwn(VISUAL_THEMES, theme) ? theme : DEFAULT_VISUAL_THEME;
+}
 
 function ensureOverlayRoot() {
     if (overlayRoot) return overlayRoot;
@@ -52,6 +61,7 @@ export function updateVisualFxForState(state, prevState, settings) {
     }
 
     ensureOverlayRoot();
+    document.body.dataset.vohadTheme = resolveVisualTheme(settings.visualFx.theme);
 
     if (state.inCombat) {
         document.body.classList.add('vohad-combat-active');
@@ -79,6 +89,7 @@ export function clearVisualFx() {
     overlayRoot?.querySelector('.vohad-fx-encounter')?.classList.remove('active');
     document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-gameover-dim');
     delete document.body.dataset.vohadClass;
+    delete document.body.dataset.vohadTheme;
     const chatEl = document.getElementById('chat') || document.body;
     chatEl.classList.remove('vohad-defense-shake');
 }

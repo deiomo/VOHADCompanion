@@ -3,7 +3,7 @@ import { extension_settings, getContext } from '../../../extensions.js';
 import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
-import { updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
+import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 
 const EXTENSION_NAME = 'vohad-companion';
 
@@ -43,6 +43,7 @@ const DEFAULT_SETTINGS = {
     },
     visualFx: {
         enabled: true,
+        theme: DEFAULT_VISUAL_THEME,
         encounterFlash: true,
         defenseShake: true,
         ambientOverlays: true,
@@ -286,6 +287,16 @@ function bindSettingsUI() {
 
     // Visual FX
     bindCheckbox('#vohad_fx_enabled', () => settings.visualFx.enabled, (v) => { settings.visualFx.enabled = v; }, evaluateState);
+    const themeSelect = document.getElementById('vohad_fx_theme');
+    if (themeSelect) {
+        themeSelect.replaceChildren(...Object.entries(VISUAL_THEMES).map(([id, label]) => new Option(label, id)));
+        themeSelect.value = resolveVisualTheme(settings.visualFx.theme);
+        themeSelect.addEventListener('change', () => {
+            settings.visualFx.theme = resolveVisualTheme(themeSelect.value);
+            saveSettingsDebounced();
+            evaluateState();
+        });
+    }
     bindCheckbox('#vohad_fx_flash', () => settings.visualFx.encounterFlash, (v) => { settings.visualFx.encounterFlash = v; });
     bindCheckbox('#vohad_fx_shake', () => settings.visualFx.defenseShake, (v) => { settings.visualFx.defenseShake = v; });
     bindCheckbox('#vohad_fx_ambient', () => settings.visualFx.ambientOverlays, (v) => { settings.visualFx.ambientOverlays = v; }, evaluateState);

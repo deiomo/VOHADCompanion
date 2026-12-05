@@ -80,12 +80,12 @@
     opacity: 0;
     background: #000;
 }
-.vohad-fx-encounter .vohad-fx-soul {
+body[data-vohad-theme="undertale"] .vohad-fx-soul {
     font-size: 64px;
     color: #ff2e4c;
     text-shadow: 0 0 18px rgba(255, 46, 76, 0.85);
 }
-.vohad-fx-encounter.active {
+body[data-vohad-theme="undertale"] .vohad-fx-encounter.active {
     animation: vohad-encounter-flash 0.6s steps(2, end) forwards;
 }
 
@@ -98,7 +98,8 @@
 }
 
 /* Defense Impact Shake */
-.vohad-defense-shake {
+body[data-vohad-theme="undertale"].vohad-defense-shake,
+body[data-vohad-theme="undertale"] .vohad-defense-shake {
     animation: vohad-shake 0.38s cubic-bezier(.36,.07,.19,.97) both;
 }
 
@@ -117,8 +118,7 @@
     transition: opacity 0.6s ease;
 }
 
-body.vohad-combat-active.vohad-ambient-enabled[data-vohad-class="BOSS"] .vohad-fx-ambient,
-body.vohad-combat-active.vohad-ambient-enabled[data-vohad-class="CLIMAX BATTLE"] .vohad-fx-ambient {
+body[data-vohad-theme="undertale"].vohad-combat-active.vohad-ambient-enabled:is([data-vohad-class="BOSS"], [data-vohad-class="CLIMAX BATTLE"]) .vohad-fx-ambient {
     opacity: 1;
     box-shadow: inset 0 0 90px rgba(220, 20, 60, 0.45);
     animation: vohad-crimson-pulse 2.6s ease-in-out infinite;
@@ -129,7 +129,7 @@ body.vohad-combat-active.vohad-ambient-enabled[data-vohad-class="CLIMAX BATTLE"]
     50% { box-shadow: inset 0 0 120px rgba(255, 35, 75, 0.6); }
 }
 
-body.vohad-combat-active.vohad-ambient-enabled[data-vohad-class="BATTLE OF HOPES AND DREAMS"] .vohad-fx-ambient {
+body[data-vohad-theme="undertale"].vohad-combat-active.vohad-ambient-enabled[data-vohad-class="BATTLE OF HOPES AND DREAMS"] .vohad-fx-ambient {
     opacity: 1;
     box-shadow: inset 0 0 85px rgba(186, 120, 255, 0.55);
     animation: vohad-hopes-glow 4s linear infinite;
@@ -143,7 +143,7 @@ body.vohad-combat-active.vohad-ambient-enabled[data-vohad-class="BATTLE OF HOPES
 }
 
 /* Game Over Dim */
-body.vohad-gameover-dim #vohad-fx-overlay .vohad-fx-ambient {
+body[data-vohad-theme="undertale"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx-ambient {
     opacity: 1;
     background: rgba(0, 0, 0, 0.45);
 }
