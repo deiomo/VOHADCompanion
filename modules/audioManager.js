@@ -10,7 +10,7 @@ let pillEl = null;
 const activeCues = new Set();
 
 function resolveUrl(url) {
-    if (!url) return '';
+    if (typeof url !== 'string') return '';
     const trimmed = url.trim();
     if (!trimmed) return '';
     if (/^(https?:\/\/|\/|data:)/i.test(trimmed)) {
@@ -49,16 +49,25 @@ function fadeAudio(audioEl, targetVol, durationMs = 600, onComplete = null) {
     }, stepTime);
 }
 
-function playOneShot(url, settings) {
+async function playOneShot(url, settings) {
     const resolved = resolveUrl(url);
     if (!resolved) return;
-    const sfx = new Audio(resolved);
-    sfx.volume = getEffectiveVolume(settings);
-    const release = () => activeCues.delete(sfx);
-    sfx.addEventListener('ended', release, { once: true });
-    sfx.addEventListener('error', release, { once: true });
-    activeCues.add(sfx);
-    sfx.play().catch(release);
+
+    let sfx;
+    try {
+        sfx = new Audio(resolved);
+        sfx.volume = getEffectiveVolume(settings);
+        const release = () => activeCues.delete(sfx);
+        sfx.addEventListener('ended', release, { once: true });
+        sfx.addEventListener('error', release, { once: true });
+        activeCues.add(sfx);
+        await sfx.play();
+    } catch (error) {
+        activeCues.delete(sfx);
+        if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') {
+            console.warn('[VOHAD Companion] Could not play a battle sound cue.', error);
+        }
+    }
 }
 
 function ensureAudioPill(settings, onSettingsChange) {
@@ -114,25 +123,27 @@ function syncPillVisibility(visible, settings, onSettingsChange) {
     if (volSlider) volSlider.value = String(settings.audio.volume);
 }
 
-function startBgm(settings, fadeMs = 0) {
+async function startBgm(settings, fadeMs = 0) {
     const trackUrl = currentTrackUrl;
     const source = bgm.src;
     const playBtn = pillEl.querySelector('.vohad-pill-play');
-    bgm.volume = fadeMs ? 0 : getEffectiveVolume(settings);
-    bgm.play().then(() => {
+    try {
+        bgm.volume = fadeMs ? 0 : getEffectiveVolume(settings);
+        // Some browsers start playback without returning a promise.
+        await bgm.play();
         if (currentTrackUrl !== trackUrl || bgm.src !== source) return;
-        playBtn.hidden = true;
-        if (fadeMs) fadeAudio(bgm, getEffectiveVolume(settings), fadeMs);
-    }).catch((error) => {
-        if (currentTrackUrl !== trackUrl || bgm.src !== source || error.name === 'AbortError') return;
-        if (error.name !== 'NotAllowedError' && playBtn.hidden) {
+        playBtn.hidden = !bgm.paused;
+        if (fadeMs && !bgm.paused) fadeAudio(bgm, getEffectiveVolume(settings), fadeMs);
+    } catch (error) {
+        if (currentTrackUrl !== trackUrl || bgm.src !== source || error?.name === 'AbortError') return;
+        if (error?.name !== 'NotAllowedError' && playBtn.hidden) {
             console.warn('[VOHAD Companion] Could not play the battle track.', error);
             if (typeof toastr !== 'undefined') {
                 toastr.warning('Could not play the battle track. Check the uploaded file or audio URL.', 'VOHAD Companion');
             }
         }
         playBtn.hidden = false;
-    });
+    }
 }
 
 export function updateAudioForState(state, prevState, settings, onSettingsChange) {

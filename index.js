@@ -116,7 +116,11 @@ async function applyState(nextState, prevState = currentState) {
     const settings = getSettings();
     currentState = nextState;
 
-    updateAudioForState(nextState, prevState, settings, () => saveSettingsDebounced());
+    try {
+        updateAudioForState(nextState, prevState, settings, () => saveSettingsDebounced());
+    } catch (error) {
+        console.error('[VOHAD Companion] Could not update battle audio.', error);
+    }
     updateVisualFxForState(nextState, prevState, settings);
     await updateProfileForState(nextState, settings);
 }
