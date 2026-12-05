@@ -1,11 +1,10 @@
-import { eventSource, event_types, getContext, saveSettingsDebounced } from '../../../../script.js';
-import { extension_settings } from '../../../extensions.js';
+import { eventSource, event_types, saveSettingsDebounced } from '../../../../script.js';
+import { extension_settings, getContext } from '../../../extensions.js';
 import { updateProfileForState, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 
 const EXTENSION_NAME = 'vohad-companion';
-const EXTENSION_FOLDER = `scripts/extensions/third-party/${EXTENSION_NAME}`;
 
 const BATTLE_CLASSES = [
     'NORMAL BATTLE',
@@ -72,15 +71,9 @@ function mergeDefaults(target, defaults) {
 }
 
 function getSettings() {
-    if (!extension_settings[EXTENSION_NAME]) {
-        extension_settings[EXTENSION_NAME] = structuredClone(DEFAULT_SETTINGS);
-    } else {
-        extension_settings[EXTENSION_NAME] = mergeDefaults(
-            extension_settings[EXTENSION_NAME],
-            DEFAULT_SETTINGS,
-        );
-    }
-    return extension_settings[EXTENSION_NAME];
+    const settings = extension_settings[EXTENSION_NAME] ||= structuredClone(DEFAULT_SETTINGS);
+    // The drawer's event handlers keep a reference to this object.
+    return Object.assign(settings, mergeDefaults(settings, DEFAULT_SETTINGS));
 }
 
 function parseCombatStateFromChat() {
@@ -237,7 +230,7 @@ async function init() {
     getSettings();
 
     try {
-        const res = await fetch(`/${EXTENSION_FOLDER}/settings.html`);
+        const res = await fetch(new URL('./settings.html', import.meta.url));
         if (res.ok) {
             const html = await res.text();
             const container = document.getElementById('extensions_settings');
