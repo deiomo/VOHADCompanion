@@ -1,0 +1,109 @@
+<div class="vohad-companion-settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>VOHAD Companion</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <label class="checkbox_label">
+                <input id="vohad_enabled" type="checkbox" />
+                <span>Enable VOHAD Companion</span>
+            </label>
+
+            <hr />
+            <h4>Model Switcher</h4>
+            <label class="checkbox_label">
+                <input id="vohad_ms_enabled" type="checkbox" />
+                <span>Auto-switch Connection Profile in combat</span>
+            </label>
+            <div class="vohad-field-row">
+                <label for="vohad_ms_story">Story Profile</label>
+                <input id="vohad_ms_story" type="text" class="text_pole" placeholder="Story" />
+            </div>
+            <div class="vohad-field-row">
+                <label for="vohad_ms_combat">Combat Profile</label>
+                <input id="vohad_ms_combat" type="text" class="text_pole" placeholder="Combat" />
+            </div>
+            <label class="checkbox_label">
+                <input id="vohad_ms_toast" type="checkbox" />
+                <span>Show toast notification on profile switch</span>
+            </label>
+            <div class="vohad-sublabel">Keep Story Profile active for:</div>
+            <div class="vohad-class-checks">
+                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="NORMAL BATTLE" type="checkbox" /><span>Normal Battle</span></label>
+                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="MINI-BOSS" type="checkbox" /><span>Mini-Boss</span></label>
+                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BOSS" type="checkbox" /><span>Boss</span></label>
+                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="CLIMAX BATTLE" type="checkbox" /><span>Climax Battle</span></label>
+                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BATTLE OF HOPES AND DREAMS" type="checkbox" /><span>Battle of Hopes and Dreams</span></label>
+            </div>
+
+            <hr />
+            <h4>Battle Music &amp; SFX</h4>
+            <label class="checkbox_label">
+                <input id="vohad_audio_enabled" type="checkbox" />
+                <span>Enable Battle Audio</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_audio_muted" type="checkbox" />
+                <span>Mute Audio</span>
+            </label>
+            <div class="vohad-field-row">
+                <label for="vohad_audio_volume">Volume (<span id="vohad_audio_volume_val">50%</span>)</label>
+                <input id="vohad_audio_volume" type="range" min="0" max="1" step="0.05" />
+            </div>
+            <div class="vohad-sublabel">BGM Tracks (URL or filename inside <code>audio/</code>):</div>
+            <div class="vohad-field-row">
+                <label>Normal Battle</label>
+                <input type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
+            </div>
+            <div class="vohad-field-row">
+                <label>Mini-Boss</label>
+                <input type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
+            </div>
+            <div class="vohad-field-row">
+                <label>Boss</label>
+                <input type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
+            </div>
+            <div class="vohad-field-row">
+                <label>Climax Battle</label>
+                <input type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
+            </div>
+            <div class="vohad-field-row">
+                <label>Hopes &amp; Dreams</label>
+                <input type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
+            </div>
+            <div class="vohad-sublabel">One-Shot Cues:</div>
+            <div class="vohad-field-row">
+                <label for="vohad_cue_encounter">Encounter SFX</label>
+                <input id="vohad_cue_encounter" type="text" class="text_pole" placeholder="encounter.mp3" />
+            </div>
+            <div class="vohad-field-row">
+                <label for="vohad_cue_victory">Victory Sting</label>
+                <input id="vohad_cue_victory" type="text" class="text_pole" placeholder="victory.mp3" />
+            </div>
+            <div class="vohad-field-row">
+                <label for="vohad_cue_gameover">Game Over</label>
+                <input id="vohad_cue_gameover" type="text" class="text_pole" placeholder="gameover.mp3" />
+            </div>
+
+            <hr />
+            <h4>Cosmetic Visual FX</h4>
+            <label class="checkbox_label">
+                <input id="vohad_fx_enabled" type="checkbox" />
+                <span>Enable Visual FX</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_fx_flash" type="checkbox" />
+                <span>Encounter Flash (Undertale-style)</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_fx_shake" type="checkbox" />
+                <span>Defense Phase Screen Shake</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_fx_ambient" type="checkbox" />
+                <span>Class Ambient Overlays (Boss / Hopes &amp; Dreams)</span>
+            </label>
+        </div>
+    </div>
+</div>

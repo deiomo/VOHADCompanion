@@ -1,0 +1,200 @@
+const BASE_AUDIO_PATH = '/scripts/extensions/third-party/vohad-companion/audio';
+
+let bgm = new Audio();
+bgm.loop = true;
+
+let currentTrackUrl = null;
+let fadeInterval = null;
+let isMuted = false;
+let pillEl = null;
+
+function resolveUrl(url) {
+    if (!url) return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (/^(https?:\/\/|\/|data:)/i.test(trimmed)) {
+        return trimmed;
+    }
+    return `${BASE_AUDIO_PATH}/${trimmed}`;
+}
+
+function getEffectiveVolume(settings) {
+    if (isMuted || settings.audio.muted) return 0;
+    const v = Number(settings.audio.volume);
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+}
+
+function fadeAudio(audioEl, targetVol, durationMs = 600, onComplete = null) {
+    if (fadeInterval) {
+        clearInterval(fadeInterval);
+        fadeInterval = null;
+    }
+
+    const startVol = audioEl.volume;
+    const steps = 15;
+    const stepTime = Math.max(16, Math.floor(durationMs / steps));
+    let currentStep = 0;
+
+    fadeInterval = setInterval(() => {
+        currentStep++;
+        const progress = Math.min(1, currentStep / steps);
+        audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * progress));
+
+        if (progress >= 1) {
+            clearInterval(fadeInterval);
+            fadeInterval = null;
+            if (onComplete) onComplete();
+        }
+    }, stepTime);
+}
+
+function playOneShot(url, settings) {
+    const resolved = resolveUrl(url);
+    if (!resolved) return;
+    const sfx = new Audio(resolved);
+    sfx.volume = getEffectiveVolume(settings);
+    sfx.play().catch(() => {});
+}
+
+function ensureAudioPill(settings, onSettingsChange) {
+    if (pillEl) return pillEl;
+
+    pillEl = document.createElement('div');
+    pillEl.id = 'vohad-audio-pill';
+    pillEl.className = 'vohad-audio-pill hidden';
+    pillEl.innerHTML = `
+        <button type="button" class="vohad-pill-mute" title="Mute / Unmute Battle Audio">🔊</button>
+        <input type="range" class="vohad-pill-vol" min="0" max="1" step="0.05" value="${settings.audio.volume}">
+    `;
+
+    const muteBtn = pillEl.querySelector('.vohad-pill-mute');
+    const volSlider = pillEl.querySelector('.vohad-pill-vol');
+
+    muteBtn.addEventListener('click', () => {
+        isMuted = !isMuted;
+        settings.audio.muted = isMuted;
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        bgm.volume = getEffectiveVolume(settings);
+        if (onSettingsChange) onSettingsChange();
+    });
+
+    volSlider.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        settings.audio.volume = val;
+        if (val > 0 && isMuted) {
+            isMuted = false;
+            settings.audio.muted = false;
+            muteBtn.textContent = '🔊';
+        }
+        bgm.volume = getEffectiveVolume(settings);
+        if (onSettingsChange) onSettingsChange();
+    });
+
+    document.body.appendChild(pillEl);
+    return pillEl;
+}
+
+function syncPillVisibility(visible, settings, onSettingsChange) {
+    const el = ensureAudioPill(settings, onSettingsChange);
+    el.classList.toggle('hidden', !visible);
+    const muteBtn = el.querySelector('.vohad-pill-mute');
+    const volSlider = el.querySelector('.vohad-pill-vol');
+    if (muteBtn) muteBtn.textContent = (isMuted || settings.audio.muted) ? '🔇' : '🔊';
+    if (volSlider) volSlider.value = String(settings.audio.volume);
+}
+
+export function updateAudioForState(state, prevState, settings, onSettingsChange) {
+    if (!settings.enabled || !settings.audio.enabled) {
+        stopAllAudio(settings, onSettingsChange);
+        return;
+    }
+
+    isMuted = Boolean(settings.audio.muted);
+
+    if (state.inCombat) {
+        // Play encounter SFX when transitioning from out-of-combat -> in-combat
+        if (!prevState.inCombat && settings.audio.cues.encounter) {
+            playOneShot(settings.audio.cues.encounter, settings);
+        }
+
+        const classTracks = settings.audio.tracks || {};
+        const desiredRaw = classTracks[state.battleClass] || classTracks['NORMAL BATTLE'] || '';
+        const desiredUrl = resolveUrl(desiredRaw);
+
+        if (desiredUrl && desiredUrl !== currentTrackUrl) {
+            currentTrackUrl = desiredUrl;
+            const targetVol = getEffectiveVolume(settings);
+
+            if (!bgm.paused && bgm.src) {
+                fadeAudio(bgm, 0, 350, () => {
+                    bgm.src = desiredUrl;
+                    bgm.volume = 0;
+                    bgm.play().then(() => {
+                        fadeAudio(bgm, targetVol, 500);
+                    }).catch(() => {});
+                });
+            } else {
+                bgm.src = desiredUrl;
+                bgm.volume = 0;
+                bgm.play().then(() => {
+                    fadeAudio(bgm, targetVol, 600);
+                }).catch(() => {});
+            }
+            syncPillVisibility(true, settings, onSettingsChange);
+        } else if (desiredUrl && bgm.paused) {
+            bgm.volume = getEffectiveVolume(settings);
+            bgm.play().catch(() => {});
+            syncPillVisibility(true, settings, onSettingsChange);
+        }
+    } else {
+        // Combat ended or not in combat
+        if (prevState.inCombat) {
+            stopBgm(true);
+            if (state.isGameOver && settings.audio.cues.gameOver) {
+                playOneShot(settings.audio.cues.gameOver, settings);
+            } else if (state.isResult && settings.audio.cues.victory) {
+                playOneShot(settings.audio.cues.victory, settings);
+            }
+        } else {
+            stopBgm(false);
+        }
+        syncPillVisibility(false, settings, onSettingsChange);
+    }
+}
+
+export function applyVolumeFromSettings(settings) {
+    isMuted = Boolean(settings.audio.muted);
+    bgm.volume = getEffectiveVolume(settings);
+    if (pillEl) {
+        const muteBtn = pillEl.querySelector('.vohad-pill-mute');
+        const volSlider = pillEl.querySelector('.vohad-pill-vol');
+        if (muteBtn) muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        if (volSlider) volSlider.value = String(settings.audio.volume);
+    }
+}
+
+export function stopBgm(fadeOut = true) {
+    currentTrackUrl = null;
+    if (bgm.paused) return;
+
+    if (fadeOut) {
+        fadeAudio(bgm, 0, 500, () => {
+            bgm.pause();
+            bgm.currentTime = 0;
+        });
+    } else {
+        if (fadeInterval) {
+            clearInterval(fadeInterval);
+            fadeInterval = null;
+        }
+        bgm.pause();
+        bgm.currentTime = 0;
+    }
+}
+
+export function stopAllAudio(settings, onSettingsChange) {
+    stopBgm(false);
+    if (pillEl) {
+        pillEl.classList.add('hidden');
+    }
+}

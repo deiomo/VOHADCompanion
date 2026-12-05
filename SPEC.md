@@ -1,0 +1,17 @@
+# VOHAD Companion — SillyTavern Extension Spec
+
+## Overview
+Modular SillyTavern third-party extension for the **Voyage of Hopes and Dreams (VOHAD)** preset. Watches incoming chat messages for VOHAD combat markers and drives three independently toggleable modules: **Automatic Model Switching**, **Battle Music & SFX**, and **Cosmetic Visual FX**.
+
+## State Detection (Core Engine)
+Listens to `MESSAGE_RECEIVED`, `MESSAGE_SWIPED`, `MESSAGE_DELETED`, and `CHAT_CHANGED`. Scans `chat[chat.length - 1].mes` for exact VOHAD markers:
+- **Player Phase (`inCombat = true`)**: `<!-- VOHD_PLAYER_START -->`
+- **Defense Phase (`inCombat = true`, `isDefense = true`)**: `<!-- VOHD_DEFENSE_START -->`
+- **Combat Ended (`inCombat = false`)**: `<!-- VOHD_RESULT_START -->`
+- **Defeat (`inCombat = false`, `isGameOver = true`)**: `<!-- game_over -->`
+- **Battle Class**: Line immediately following `[CLASS]` (`NORMAL BATTLE`, `MINI-BOSS`, `BOSS`, `CLIMAX BATTLE`, `BATTLE OF HOPES AND DREAMS`).
+
+## Modules
+1. **Model Switcher (`modules/profileSwitcher.js`)**: Switches SillyTavern Connection Manager Profiles via `/profile <name>` with per-class Story exceptions.
+2. **Audio Manager (`modules/audioManager.js`)**: Loops class-specific BGM with smooth fade/crossfade, one-shot encounter/victory/game-over cues, and a floating volume/mute pill.
+3. **Visual FX (`modules/visualFx.js`)**: Click-through overlay for Undertale-style encounter flash, defense phase shake, and class ambient vignettes.

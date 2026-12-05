@@ -1,0 +1,13 @@
+# VOHAD Companion
+
+A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (VOHAD)** preset.
+
+## Features
+- **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss / Climax / Hopes & Dreams fights).
+- **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, and Game Over cues and a floating volume/mute pill.
+- **Cosmetic Visual FX:** Undertale-style encounter flash, Defense Phase screen shake, and class-specific ambient viewport overlays.
+
+## Installation in SillyTavern
+1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
+2. Paste this repository's GitHub URL and click **Save**.
+3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles.
