@@ -1,6 +1,6 @@
 import { eventSource, event_types, saveSettingsDebounced } from '../../../../script.js';
 import { extension_settings, getContext } from '../../../extensions.js';
-import { updateProfileForState, resetProfileState } from './modules/profileSwitcher.js';
+import { updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 
@@ -48,13 +48,16 @@ const DEFAULT_SETTINGS = {
     },
 };
 
-let currentState = {
+const IDLE_STATE = {
     inCombat: false,
     isDefense: false,
     isResult: false,
     isGameOver: false,
     battleClass: null,
 };
+
+let currentState = IDLE_STATE;
+const stoppedMessages = new WeakSet();
 
 function mergeDefaults(target, defaults) {
     const result = { ...defaults, ...target };
@@ -78,68 +81,87 @@ function getSettings() {
 
 function parseCombatStateFromChat() {
     const { chat } = getContext();
-    if (!chat || !chat.length) {
-        return {
-            inCombat: false,
-            isDefense: false,
-            isResult: false,
-            isGameOver: false,
-            battleClass: null,
+    let combatState = null;
+
+    for (let index = (chat?.length ?? 0) - 1; index >= 0; index--) {
+        const message = chat[index];
+        if (stoppedMessages.has(message)) break;
+        if (!message?.mes || message.is_user || message.is_system) continue;
+
+        const text = message.mes;
+        const isResult = text.includes('<!-- VOHD_RESULT_START -->');
+        const isGameOver = text.includes('<!-- game_over -->');
+        if (isResult || isGameOver) {
+            return combatState ?? { ...IDLE_STATE, isResult, isGameOver };
+        }
+
+        const isDefense = text.includes('<!-- VOHD_DEFENSE_START -->');
+        if (!isDefense && !text.includes('<!-- VOHD_PLAYER_START -->')) continue;
+
+        // Keep the newest phase, looking farther back only if its class is missing.
+        combatState ??= {
+            ...IDLE_STATE, inCombat: true, isDefense, battleClass: 'NORMAL BATTLE',
         };
+        const battleClass = text.match(/\[CLASS\]\s*\r?\n\s*([^\r\n]+)/i)?.[1].trim().toUpperCase();
+        if (BATTLE_CLASSES.includes(battleClass)) {
+            return { ...combatState, battleClass };
+        }
     }
 
-    const lastMsg = chat[chat.length - 1]?.mes || '';
-    const isPlayer = lastMsg.includes('<!-- VOHD_PLAYER_START -->');
-    const isDefense = lastMsg.includes('<!-- VOHD_DEFENSE_START -->');
-    const isResult = lastMsg.includes('<!-- VOHD_RESULT_START -->');
-    const isGameOver = lastMsg.includes('<!-- game_over -->');
-
-    if (isPlayer || isDefense) {
-        const classMatch = lastMsg.match(/\[CLASS\]\s*\r?\n\s*([^\r\n]+)/i);
-        const rawClass = classMatch ? classMatch[1].trim().toUpperCase() : 'NORMAL BATTLE';
-        const battleClass = BATTLE_CLASSES.includes(rawClass) ? rawClass : 'NORMAL BATTLE';
-
-        return {
-            inCombat: true,
-            isDefense,
-            isResult: false,
-            isGameOver: false,
-            battleClass,
-        };
-    }
-
-    return {
-        inCombat: false,
-        isDefense: false,
-        isResult,
-        isGameOver,
-        battleClass: null,
-    };
+    return combatState ?? IDLE_STATE;
 }
 
-async function evaluateState() {
+async function applyState(nextState, prevState = currentState) {
     const settings = getSettings();
-    const prevState = { ...currentState };
-    const nextState = parseCombatStateFromChat();
     currentState = nextState;
 
-    await updateProfileForState(nextState, settings);
     updateAudioForState(nextState, prevState, settings, () => saveSettingsDebounced());
     updateVisualFxForState(nextState, prevState, settings);
+    await updateProfileForState(nextState, settings);
+}
+
+function evaluateState() {
+    return applyState(parseCombatStateFromChat());
+}
+
+function restoreState() {
+    const state = parseCombatStateFromChat();
+    // Revisiting chat history restores the ongoing effects without replaying cues.
+    return applyState(state, state);
 }
 
 async function handleChatChanged() {
-    const settings = getSettings();
-    stopAllAudio(settings);
+    stopAllAudio();
     clearVisualFx();
-    currentState = {
-        inCombat: false,
-        isDefense: false,
-        isResult: false,
-        isGameOver: false,
-        battleClass: null,
-    };
-    await evaluateState();
+    await restoreState();
+}
+
+function stopBattle() {
+    const { chat } = getContext();
+    for (const message of chat ?? []) {
+        if (message) stoppedMessages.add(message);
+    }
+
+    currentState = IDLE_STATE;
+    stopAllAudio();
+    clearVisualFx();
+    return switchProfile('story', getSettings());
+}
+
+function addStopBattleButton() {
+    const menu = document.getElementById('extensionsMenu');
+    if (!menu) return;
+
+    const button = document.createElement('button');
+    button.id = 'vohad-stop-battle';
+    button.type = 'button';
+    button.className = 'flex-container flexGap5';
+    button.innerHTML = `
+        <i class="fa-solid fa-circle-stop fa-fw" aria-hidden="true"></i>
+        <span>Stop / Reset Battle</span>
+    `;
+    button.addEventListener('click', stopBattle);
+    menu.appendChild(button);
 }
 
 function bindSettingsUI() {
@@ -228,6 +250,7 @@ function bindSettingsUI() {
 
 async function init() {
     getSettings();
+    addStopBattleButton();
 
     try {
         const res = await fetch(new URL('./settings.html', import.meta.url));
@@ -245,7 +268,7 @@ async function init() {
 
     eventSource.on(event_types.MESSAGE_RECEIVED, evaluateState);
     eventSource.on(event_types.MESSAGE_SWIPED, evaluateState);
-    eventSource.on(event_types.MESSAGE_DELETED, evaluateState);
+    eventSource.on(event_types.MESSAGE_DELETED, restoreState);
     eventSource.on(event_types.CHAT_CHANGED, handleChatChanged);
 
     resetProfileState();

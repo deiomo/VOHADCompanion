@@ -7,6 +7,7 @@ let currentTrackUrl = null;
 let fadeInterval = null;
 let isMuted = false;
 let pillEl = null;
+const activeCues = new Set();
 
 function resolveUrl(url) {
     if (!url) return '';
@@ -53,7 +54,11 @@ function playOneShot(url, settings) {
     if (!resolved) return;
     const sfx = new Audio(resolved);
     sfx.volume = getEffectiveVolume(settings);
-    sfx.play().catch(() => {});
+    const release = () => activeCues.delete(sfx);
+    sfx.addEventListener('ended', release, { once: true });
+    sfx.addEventListener('error', release, { once: true });
+    activeCues.add(sfx);
+    sfx.play().catch(release);
 }
 
 function ensureAudioPill(settings, onSettingsChange) {
@@ -105,7 +110,7 @@ function syncPillVisibility(visible, settings, onSettingsChange) {
 
 export function updateAudioForState(state, prevState, settings, onSettingsChange) {
     if (!settings.enabled || !settings.audio.enabled) {
-        stopAllAudio(settings, onSettingsChange);
+        stopAllAudio();
         return;
     }
 
@@ -175,6 +180,10 @@ export function applyVolumeFromSettings(settings) {
 
 export function stopBgm(fadeOut = true) {
     currentTrackUrl = null;
+    if (!fadeOut) {
+        clearInterval(fadeInterval);
+        fadeInterval = null;
+    }
     if (bgm.paused) return;
 
     if (fadeOut) {
@@ -183,17 +192,15 @@ export function stopBgm(fadeOut = true) {
             bgm.currentTime = 0;
         });
     } else {
-        if (fadeInterval) {
-            clearInterval(fadeInterval);
-            fadeInterval = null;
-        }
         bgm.pause();
         bgm.currentTime = 0;
     }
 }
 
-export function stopAllAudio(settings, onSettingsChange) {
+export function stopAllAudio() {
     stopBgm(false);
+    for (const cue of activeCues) cue.pause();
+    activeCues.clear();
     if (pillEl) {
         pillEl.classList.add('hidden');
     }

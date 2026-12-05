@@ -21,6 +21,24 @@
     gap: 4px;
 }
 
+#vohad-stop-battle {
+    width: 100%;
+    padding: 5px;
+    border: 0;
+    background: transparent;
+    color: var(--SmartThemeBodyColor);
+    font: inherit;
+    text-align: left;
+    align-items: baseline;
+    cursor: pointer;
+    opacity: 0.5;
+}
+
+#vohad-stop-battle:hover,
+#vohad-stop-battle:focus-visible {
+    opacity: 1;
+}
+
 /* Click-through FX Overlay */
 #vohad-fx-overlay {
     position: fixed;

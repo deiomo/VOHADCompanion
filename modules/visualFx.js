@@ -63,7 +63,7 @@ export function updateVisualFxForState(state, prevState, settings) {
             triggerEncounterFlash();
         }
 
-        if (state.isDefense && settings.visualFx.defenseShake) {
+        if (state.isDefense && !prevState.isDefense && settings.visualFx.defenseShake) {
             triggerDefenseShake();
         }
     } else {
@@ -74,8 +74,11 @@ export function updateVisualFxForState(state, prevState, settings) {
 }
 
 export function clearVisualFx() {
+    clearTimeout(flashTimeout);
+    clearTimeout(shakeTimeout);
+    overlayRoot?.querySelector('.vohad-fx-encounter')?.classList.remove('active');
     document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-gameover-dim');
     delete document.body.dataset.vohadClass;
-    const chatEl = document.getElementById('chat');
-    if (chatEl) chatEl.classList.remove('vohad-defense-shake');
+    const chatEl = document.getElementById('chat') || document.body;
+    chatEl.classList.remove('vohad-defense-shake');
 }

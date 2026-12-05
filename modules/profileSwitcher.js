@@ -1,6 +1,7 @@
 import { executeSlashCommandsWithOptions } from '../../../../slash-commands.js';
 
 let activeMode = 'story'; // 'story' | 'combat'
+let pendingSwitch = Promise.resolve();
 
 export async function updateProfileForState(state, settings) {
     if (!settings.enabled || !settings.modelSwitcher.enabled) {
@@ -18,8 +19,8 @@ export async function updateProfileForState(state, settings) {
     await switchProfile(targetMode, settings);
 }
 
-export async function switchProfile(targetMode, settings) {
-    if (activeMode === targetMode) return;
+export function switchProfile(targetMode, settings) {
+    if (activeMode === targetMode) return pendingSwitch;
 
     const profileName = targetMode === 'combat'
         ? (settings.modelSwitcher.combatProfile || 'Combat').trim()
@@ -29,17 +30,20 @@ export async function switchProfile(targetMode, settings) {
 
     activeMode = targetMode;
 
-    try {
-        await executeSlashCommandsWithOptions(`/profile ${profileName}`, {
-            showOutput: false,
-        });
-        console.log(`[VOHAD Companion] Switched Connection Profile -> ${profileName}`);
-        if (settings.modelSwitcher.showToast && typeof toastr !== 'undefined') {
-            toastr.info(`Switched profile to ${profileName}`, 'VOHAD Companion', { timeOut: 2500 });
+    pendingSwitch = pendingSwitch.then(async () => {
+        try {
+            await executeSlashCommandsWithOptions(`/profile ${profileName}`, {
+                showOutput: false,
+            });
+            console.log(`[VOHAD Companion] Switched Connection Profile -> ${profileName}`);
+            if (settings.modelSwitcher.showToast && typeof toastr !== 'undefined') {
+                toastr.info(`Switched profile to ${profileName}`, 'VOHAD Companion', { timeOut: 2500 });
+            }
+        } catch (err) {
+            console.error(`[VOHAD Companion] Failed to switch profile to "${profileName}":`, err);
         }
-    } catch (err) {
-        console.error(`[VOHAD Companion] Failed to switch profile to "${profileName}":`, err);
-    }
+    });
+    return pendingSwitch;
 }
 
 export function resetProfileState() {

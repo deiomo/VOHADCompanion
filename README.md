@@ -11,3 +11,5 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
 2. Paste this repository's GitHub URL and click **Save**.
 3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles.
+
+Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle audio and effects and return to the Story profile if Companion switched you to Combat. A new combat marker in a later message can start the effects again.
