@@ -33,7 +33,7 @@ const DEFAULT_SETTINGS = {
             'MINI-BOSS': 'mini_boss.mp3',
             'BOSS': 'boss.mp3',
             'CLIMAX BATTLE': 'climax_battle.mp3',
-            'BATTLE OF HOPES AND DREAMS': '',
+            'BATTLE OF HOPES AND DREAMS': 'hopes_and_dreams.mp3',
         },
         cues: {
             encounter: '',

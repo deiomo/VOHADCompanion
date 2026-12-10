@@ -18,6 +18,6 @@ Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle 
 
 Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.
 
-**Normal Battle**, **Mini-Boss**, **Boss**, and **Climax Battle** come with default tracks, `audio/normal_battle.mp3`, `audio/mini_boss.mp3`, `audio/boss.mp3`, and `audio/climax_battle.mp3`, trimmed to loop cleanly. Battle classes without their own track use the Normal Battle track. Replace a track in settings, or clear its field to turn it off. Because saved settings take priority, only new installs get these defaults. If you already have the extension, type the filename into the matching field to use it.
+Every battle class comes with a default track in the `audio/` folder: `normal_battle.mp3`, `mini_boss.mp3`, `boss.mp3`, `climax_battle.mp3`, and `hopes_and_dreams.mp3`. Tracks loop without a gap, and the Hopes and Dreams track plays its opening once before looping. Replace a track in settings, or clear its field to turn it off. Because saved settings take priority, only new installs get these defaults. If you already have the extension, type the filename into the matching field to use it.
 
 If your browser blocks autoplay, tap **Play Battle Music** in the floating audio controls during a battle.
