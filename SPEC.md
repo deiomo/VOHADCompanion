@@ -16,4 +16,4 @@ Recognized markers accept optional whitespace inside the comment and are case-in
 ## Modules
 1. **Model Switcher (`modules/profileSwitcher.js`)**: Switches SillyTavern Connection Manager Profiles via `/profile <name>` with per-class Story exceptions.
 2. **Audio Manager (`modules/audioManager.js`)**: Loops class-specific BGM through Web Audio for gapless looping (with optional intro-then-loop points for bundled tracks in `TRACK_LOOPS`), falling back to an `<audio>` element for sources Web Audio cannot read. Smooth fade/crossfade, one-shot encounter/victory/game-over cues, and a floating volume/mute pill.
-3. **Visual FX (`modules/visualFx.js`)**: Click-through overlay for Undertale-style encounter flash, defense phase shake, and class ambient vignettes.
+3. **Visual FX (`modules/visualFx.js`)**: Click-through overlay with Undertale and Starfall themes: encounter burst, defense hit (shake, slash or shield ripple) plus a Defense Phase edge glow, per-class ambient rim glow and particles, and victory / game over effects. Flashes stay under three per second, and `prefers-reduced-motion` turns the motion off.

@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = {
         encounterFlash: true,
         defenseShake: true,
         ambientOverlays: true,
+        resultEffects: true,
     },
 };
 
@@ -300,6 +301,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_fx_flash', () => settings.visualFx.encounterFlash, (v) => { settings.visualFx.encounterFlash = v; });
     bindCheckbox('#vohad_fx_shake', () => settings.visualFx.defenseShake, (v) => { settings.visualFx.defenseShake = v; });
     bindCheckbox('#vohad_fx_ambient', () => settings.visualFx.ambientOverlays, (v) => { settings.visualFx.ambientOverlays = v; }, evaluateState);
+    bindCheckbox('#vohad_fx_result', () => settings.visualFx.resultEffects, (v) => { settings.visualFx.resultEffects = v; });
 }
 
 async function init() {
