@@ -31,7 +31,7 @@ const DEFAULT_SETTINGS = {
         tracks: {
             'NORMAL BATTLE': 'normal_battle.mp3',
             'MINI-BOSS': 'mini_boss.mp3',
-            'BOSS': '',
+            'BOSS': 'boss.mp3',
             'CLIMAX BATTLE': '',
             'BATTLE OF HOPES AND DREAMS': '',
         },
