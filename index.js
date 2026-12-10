@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS = {
             'NORMAL BATTLE': 'normal_battle.mp3',
             'MINI-BOSS': 'mini_boss.mp3',
             'BOSS': 'boss.mp3',
-            'CLIMAX BATTLE': '',
+            'CLIMAX BATTLE': 'climax_battle.mp3',
             'BATTLE OF HOPES AND DREAMS': '',
         },
         cues: {
