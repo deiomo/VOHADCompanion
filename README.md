@@ -18,4 +18,6 @@ Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle 
 
 Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.
 
+**Normal Battle** comes with a default track, `audio/normal_battle.mp3`. It plays for every battle class that has no track of its own. Replace it in settings, or clear the field to turn it off. Because saved settings take priority, only new installs get this default. If you already have the extension, type `normal_battle.mp3` into the Normal Battle field to use it.
+
 If your browser blocks autoplay, tap **Play Battle Music** in the floating audio controls during a battle.

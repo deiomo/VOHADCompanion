@@ -1,4 +1,5 @@
-const BASE_AUDIO_PATH = '/scripts/extensions/third-party/vohad-companion/audio';
+// Resolve relative to this module so it works whatever folder SillyTavern installed the extension into.
+const BASE_AUDIO_PATH = new URL('../audio', import.meta.url).pathname;
 
 let bgm = new Audio();
 bgm.loop = true;

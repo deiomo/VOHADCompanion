@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS = {
         volume: 0.5,
         muted: false,
         tracks: {
-            'NORMAL BATTLE': '',
+            'NORMAL BATTLE': 'normal_battle.mp3',
             'MINI-BOSS': '',
             'BOSS': '',
             'CLIMAX BATTLE': '',
