@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS = {
         muted: false,
         tracks: {
             'NORMAL BATTLE': 'normal_battle.mp3',
-            'MINI-BOSS': '',
+            'MINI-BOSS': 'mini_boss.mp3',
             'BOSS': '',
             'CLIMAX BATTLE': '',
             'BATTLE OF HOPES AND DREAMS': '',
