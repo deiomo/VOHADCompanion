@@ -349,7 +349,7 @@ function doFight(state, data, rng, events) {
     if (target) {
         const verdict = R.normalizeVerdict(data.verdict, R.FIGHT_VERDICTS, 'hit');
         let damage = (rollInt(rng, 1, 6) + R.fightPower(getLv(state))) * R.FIGHT_VERDICTS[verdict];
-        if (hasStatus(actor, 'INSPIRED')) { damage *= 1.5; useUp(actor, 'INSPIRED'); }
+        if (damage > 0 && hasStatus(actor, 'INSPIRED')) { damage *= 1.5; useUp(actor, 'INSPIRED'); }
         if (hasStatus(actor, 'RATTLED')) damage *= 0.75;
         if (hasStatus(actor, 'EXHAUSTED')) damage *= 0.75;
         if (hasStatus(target, 'OFF-BALANCE')) damage *= 1.25;
@@ -378,9 +378,21 @@ function doFight(state, data, rng, events) {
 }
 
 function mercyCap(cls, verdict, isTeam) {
-    const caps = R.MERCY_CAPS[cls];
-    if (isTeam) return caps.team;
-    return verdict === 'breakthrough' ? caps.big : caps.solo;
+    const cap = R.MERCY_CAPS[cls]?.[verdict];
+    if (cap === null || cap === undefined) return null;
+    return isTeam ? Math.min(100, cap * R.TEAM_CAP_MULTIPLIER) : cap;
+}
+
+/** Status multiplier for an ACT's MERCY gain, with and without INSPIRED. */
+function mercyStatusBonus(actor, target, team) {
+    let other = 1;
+    if (hasStatus(actor, 'RATTLED')) other *= 0.75;
+    if (hasStatus(target, 'FLUSTERED') || hasStatus(target, 'CHARMED')) other *= 1.5;
+    if (hasStatus(target, 'TIRED')) other *= 1.25;
+    if (hasStatus(target, 'GUARDED')) other *= 0.5;
+    const limit = (value) => Math.min(value, R.MAX_MERCY_STATUS_BONUS);
+    const inspired = team.some((m) => hasStatus(m, 'INSPIRED'));
+    return { without: limit(other), with: limit(other * (inspired ? 1.5 : 1)), inspired };
 }
 
 function doAct(state, data, rng, events) {
@@ -419,21 +431,25 @@ function doAct(state, data, rng, events) {
         const repeats = verdict === 'check' ? 0 : (combat.actHistory[key] ?? 0);
         if (verdict !== 'check') combat.actHistory[key] = repeats + 1;
 
+        let capped = false;
         if (gain > 0) {
-            if (team.some((m) => hasStatus(m, 'INSPIRED'))) { gain *= 1.5; team.forEach((m) => useUp(m, 'INSPIRED')); }
-            if (hasStatus(actor, 'RATTLED')) gain *= 0.75;
-            if (hasStatus(target, 'FLUSTERED') || hasStatus(target, 'CHARMED')) gain *= 1.5;
-            if (hasStatus(target, 'TIRED')) gain *= 1.25;
-            if (hasStatus(target, 'GUARDED')) gain *= 0.5;
-            if (hasStatus(target, 'ENRAGED') && verdict === 'minor') gain = 0;
-            gain *= 0.5 ** repeats;
+            // Order: roll → class cap → repeat penalty → statuses, so good setups always count.
             const cap = mercyCap(combat.cls, verdict, isTeam);
-            if (cap !== null) gain = Math.min(gain, cap);
-            gain = Math.round(gain);
+            if (cap !== null && gain > cap) {
+                gain = cap;
+                capped = true;
+            }
+            gain *= 0.5 ** repeats;
+            if (hasStatus(target, 'ENRAGED') && verdict === 'minor') gain = 0;
+            const bonus = mercyStatusBonus(actor, target, team);
+            const plain = Math.round(gain * bonus.without);
+            const boosted = Math.round(gain * bonus.with);
+            if (bonus.inspired && boosted > plain) team.forEach((m) => useUp(m, 'INSPIRED'));
+            gain = boosted;
         }
 
         const who = isTeam ? team.map((m) => m.name).join(' + ') : actor.name;
-        if (combat.cls === 'CLIMAX BATTLE' && gain > 0) {
+        if (combat.cls === 'CLIMAX BATTLE' && verdict !== 'check' && verdict !== 'hostile') {
             say(events, 'info', `${who}: ${actName}. MERCY is disabled in a CLIMAX BATTLE.`);
         } else if (verdict === 'check') {
             say(events, 'info', `${who} checked ${target.name}.`);
@@ -441,8 +457,8 @@ function doAct(state, data, rng, events) {
             const before = target.mercy;
             target.mercy = clamp(before + gain, 0, 100);
             const sign = gain >= 0 ? '+' : '';
-            const note = repeats ? ' (repeated ACT, weaker)' : '';
-            say(events, gain < 0 ? 'bad' : 'info', `${who}: ${actName} → ${target.name} MERCY ${sign}${gain}%${note} (${before}% → ${target.mercy}%).`);
+            const note = [capped ? `${combat.cls} cap` : '', repeats ? 'repeated ACT, weaker' : ''].filter(Boolean).join('; ');
+            say(events, gain < 0 ? 'bad' : 'info', `${who}: ${actName} → ${target.name} MERCY ${sign}${gain}%${note ? ` (${note})` : ''} (${before}% → ${target.mercy}%).`);
             if (target.mercy >= 100 && before < 100) say(events, 'good', `${target.name} can be SPARED.`);
         }
     }

@@ -57,14 +57,21 @@ export const ACT_VERDICTS = {
     hostile: [-20, -5],
 };
 
-/** Highest MERCY one ACT can add, by class. null = no cap. */
+/**
+ * Highest MERCY one solo ACT can add, by class and verdict. null = no cap.
+ * A Team ACT may add TEAM_CAP_MULTIPLIER times the solo cap for its verdict.
+ */
 export const MERCY_CAPS = {
-    'NORMAL BATTLE': { solo: null, big: null, team: null },
-    'MINI-BOSS': { solo: 25, big: 50, team: 50 },
-    'BOSS': { solo: 10, big: 10, team: 25 },
-    'CLIMAX BATTLE': { solo: 0, big: 0, team: 0 },
-    'BATTLE OF HOPES AND DREAMS': { solo: 10, big: 10, team: 10 },
+    'NORMAL BATTLE': { minor: null, meaningful: null, breakthrough: null },
+    'MINI-BOSS': { minor: 10, meaningful: 25, breakthrough: 50 },
+    'BOSS': { minor: 5, meaningful: 10, breakthrough: 15 },
+    'CLIMAX BATTLE': { minor: 0, meaningful: 0, breakthrough: 0 },
+    'BATTLE OF HOPES AND DREAMS': { minor: 5, meaningful: 10, breakthrough: 15 },
 };
+export const TEAM_CAP_MULTIPLIER = 2;
+
+/** Statuses multiply MERCY gain after the cap, but together by at most this much. */
+export const MAX_MERCY_STATUS_BONUS = 2;
 
 /** Damage multiplier for each defense verdict. */
 export const DEFENSE_VERDICTS = { full: 1, glancing: 0.5, clean: 0, counter: 0 };

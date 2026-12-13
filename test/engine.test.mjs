@@ -271,3 +271,51 @@ test('the AI is asked for the arena when the fight has none and on every enemy t
     assert.match(buildStatePrompt(state), /YOUR JOB.*VOHD_ENV/s);
     assert.equal(play([ai(tag('ENV', { objects: ['x'] }))]).state.combat, null, 'ignored outside combat');
 });
+
+test('MERCY caps scale with the verdict, and Team ACTs get double', () => {
+    const boss = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + tag('JOIN', { name: 'Ari', maxHp: 18 }));
+    const mercyAfter = (act) => play([boss, user('x'), ai(tag('ACT', { target: 'Queen', act: 'Talk', ...act }))]).state.combat.enemies[0].mercy;
+    assert.ok(mercyAfter({ verdict: 'minor' }) <= 5);
+    assert.equal(mercyAfter({ verdict: 'meaningful' }), 10);
+    assert.equal(mercyAfter({ verdict: 'breakthrough' }), 15);
+    assert.equal(mercyAfter({ verdict: 'meaningful', team: ['Rowan', 'Ari'] }), 20);
+    assert.equal(mercyAfter({ verdict: 'breakthrough', team: ['Rowan', 'Ari'] }), 30);
+    const mini = ai(tag('ENCOUNTER', { class: 'MINI-BOSS', enemies: ['Knight'] }));
+    const miniMercy = (verdict) => play([mini, user('x'), ai(tag('ACT', { target: 'Knight', act: 'Bow', verdict }))]).state.combat.enemies[0].mercy;
+    assert.ok(miniMercy('minor') <= 10);
+    assert.ok(miniMercy('meaningful') >= 20 && miniMercy('meaningful') <= 25);
+});
+
+test('statuses boost MERCY after the cap, limited to x2 together', () => {
+    const boss = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }));
+    const act = ai(tag('ACT', { target: 'Queen', act: 'Talk', verdict: 'meaningful' }));
+    const flustered = tag('STATUS', { target: 'Queen', status: 'FLUSTERED', turns: 2 });
+    const inspired = tag('STATUS', { target: 'Rowan', status: 'INSPIRED', turns: 2 });
+    assert.equal(play([ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + flustered), user('x'), act]).state.combat.enemies[0].mercy, 15);
+    const both = play([ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + flustered + inspired), user('x'), act]).state;
+    assert.equal(both.combat.enemies[0].mercy, 20, '1.5 x 1.5 is limited to x2');
+    assert.equal(both.party[0].statuses.INSPIRED, undefined, 'INSPIRED used because it added MERCY');
+    assert.equal(play([boss, user('x'), act]).state.combat.enemies[0].mercy, 10);
+});
+
+test('INSPIRED is kept when it would add nothing', () => {
+    const start = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + tag('STATUS', { target: 'Rowan', status: 'INSPIRED', turns: 2 }));
+    const limited = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + tag('STATUS', { target: 'Rowan', status: 'INSPIRED', turns: 2 })
+        + tag('STATUS', { target: 'Queen', status: 'FLUSTERED', turns: 2 }) + tag('STATUS', { target: 'Queen', status: 'TIRED', turns: 2 }));
+    const ineffective = play([start, user('x'), ai(tag('ACT', { target: 'Queen', act: 'Shrug', verdict: 'ineffective' }))]).state;
+    assert.ok(ineffective.party[0].statuses.INSPIRED, 'kept after an ineffective ACT');
+    const miss = play([start, user('x'), ai(tag('FIGHT', { target: 'Queen', verdict: 'miss' }))]).state;
+    assert.ok(miss.party[0].statuses.INSPIRED, 'kept after a missed FIGHT');
+    const stacked = play([limited, user('x'), ai(tag('ACT', { target: 'Queen', act: 'Talk', verdict: 'meaningful' }))]).state;
+    assert.equal(stacked.combat.enemies[0].mercy, 20, 'FLUSTERED x TIRED = 1.875 (19); INSPIRED only lifts it to the x2 limit (20)');
+    assert.equal(stacked.party[0].statuses.INSPIRED, undefined, 'used, since it still added 1');
+});
+
+test('the repeat penalty applies after the cap', () => {
+    const start = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }) + tag('JOIN', { name: 'Ari', maxHp: 18 }));
+    const { state, events } = play([start, user('x'),
+        ai(tag('ACT', { actor: 'Rowan', target: 'Queen', act: 'Talk', verdict: 'meaningful' })), user('x'),
+        ai(tag('ACT', { actor: 'Ari', target: 'Queen', act: 'Talk', verdict: 'meaningful' }))]);
+    assert.equal(state.combat.enemies[0].mercy, 15, '10 then 5');
+    assert.match(events.get(4)[0].text, /BOSS cap; repeated ACT, weaker/);
+});
