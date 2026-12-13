@@ -1,6 +1,6 @@
 // Turns the engine state into the short block the AI reads before every reply.
 
-import { activeEnemies, currentActor, getLv, waitingMembers } from './core.js';
+import { activeEnemies, currentActor, findMember, getLv, waitingMembers } from './core.js';
 import { lvAtmosphere } from './rules.js';
 
 function statusText(entity) {
@@ -32,7 +32,19 @@ function envLine(env) {
 
 const ENV_ASK = 'Also write VOHD_ENV {"objects":[...],"bystanders":[...],"factors":[...]} with the arena as it is now (1–3 short entries each; [] for none).';
 
-function jobText(state) {
+/** A Team ACT sent from the HUD ("[A + B] TEAM ACT → ..."), if every member named can still act. */
+function teamFromMessage(state, text) {
+    const match = String(text ?? '').match(/^\s*\[([^\]]+)\]\s*TEAM ACT\b/i);
+    if (!match) return null;
+    const members = [...new Set(match[1].split('+').map((name) => findMember(state, name.trim())))];
+    const waiting = waitingMembers(state);
+    if (members.length < 2 || members.some((m) => !m || !waiting.includes(m))) return null;
+    return members;
+}
+
+const ATTACK_ASK = 'If any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.';
+
+function jobText(state, playerMessage) {
     const combat = state.combat;
     if (state.gameOver) {
         return 'The game is over. Do not start new encounters or award anything.';
@@ -50,16 +62,30 @@ function jobText(state) {
     if (combat.phase === 'player') {
         const actor = currentActor(state);
         const waiting = waitingMembers(state);
-        const isLast = waiting.length === 1;
+        const noNumbers = 'Narrate the attempt but never state damage, HP or MERCY numbers, or whether a foe falls: the engine announces results.';
+        const nextUp = (after) => {
+            if (!after.length) return [`Nobody else acts this round. ${ATTACK_ASK}`, ENV_ASK];
+            return [`Then stop. ${after[0].name} acts next: end with VOHD_OPTIONS of ACT ideas for ${after[0].name}.`, ...(combat.env ? [] : [ENV_ASK])];
+        };
+        const team = teamFromMessage(state, playerMessage);
+        if (team) {
+            const members = team.includes(actor) ? team : [actor, ...team];
+            const names = members.map((m) => m.name);
+            return [
+                `The player chose a Team ACT for ${names.join(' + ')}. Write one VOHD_ACT with "actor":"${actor.name}" and "team":${JSON.stringify(names)}; it uses all of their turns.`,
+                noNumbers,
+                ...nextUp(waiting.filter((m) => !members.includes(m))),
+            ].join(' ');
+        }
         const lines = [
             `It is ${actor.name}'s turn. Resolve ONLY ${actor.name}'s action from the player's message and write exactly one action tag with "actor":"${actor.name}" (VOHD_FIGHT, VOHD_ACT, VOHD_ITEM, VOHD_SPARE or VOHD_SKIP).`,
-            'Narrate the attempt but never state damage, HP or MERCY numbers, or whether a foe falls: the engine announces results.',
+            noNumbers,
         ];
-        if (isLast) {
-            lines.push('This is the last party turn this round: if any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.', ENV_ASK);
+        if (waiting.length === 1) {
+            lines.push(`This is the last party turn this round. ${ATTACK_ASK}`, ENV_ASK);
         } else {
-            lines.push(`Then stop. ${waiting[1].name} acts next: end with VOHD_OPTIONS of ACT ideas for ${waiting[1].name}.`);
-            if (!combat.env) lines.push(ENV_ASK);
+            lines.push(...nextUp(waiting.slice(1)));
+            lines.push(`If the player's message is instead a Team ACT, add "team" to VOHD_ACT: it uses every listed member's turn, the next to act is the first one in the turn order who was not in it, and if nobody is left, write the enemy attacks instead of VOHD_OPTIONS.`);
         }
         return lines.join(' ');
     }
@@ -71,8 +97,12 @@ function jobText(state) {
     return `DEFENSE: incoming ${incoming}. Judge how well the player's defense answers each attack and write one VOHD_DEFEND with a verdict (full, glancing, clean or counter) for every target. Do not state damage numbers. Then begin the next round: ${first} acts first; end with VOHD_OPTIONS, and with VOHD_ENV if the arena changed.`;
 }
 
-/** The engine block sent to the AI before each reply. */
-export function buildStatePrompt(state) {
+/**
+ * The engine block sent to the AI before each reply.
+ * @param {object} state
+ * @param {{playerMessage?: string}} [options] the player's message this reply answers
+ */
+export function buildStatePrompt(state, { playerMessage = '' } = {}) {
     const lv = getLv(state);
     const [pc, ...companions] = state.party;
     const lines = [
@@ -97,7 +127,7 @@ export function buildStatePrompt(state) {
     if (state.lastEvents?.length) {
         lines.push(`Last results: ${state.lastEvents.map((event) => event.text).join(' ')}`);
     }
-    lines.push(`YOUR JOB THIS REPLY: ${jobText(state)}`);
+    lines.push(`YOUR JOB THIS REPLY: ${jobText(state, playerMessage)}`);
     return lines.join('\n');
 }
 

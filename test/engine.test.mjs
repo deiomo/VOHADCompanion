@@ -319,3 +319,30 @@ test('the repeat penalty applies after the cap', () => {
     assert.equal(state.combat.enemies[0].mercy, 15, '10 then 5');
     assert.match(events.get(4)[0].text, /BOSS cap; repeated ACT, weaker/);
 });
+
+test('a Team ACT from the HUD tells the AI who acts next, or to write the attacks', () => {
+    const start = ai(tag('ENCOUNTER', { enemies: [{ name: 'Bug', hp: 30 }] }) + tag('JOIN', { name: 'Ari', maxHp: 18 }) + tag('JOIN', { name: 'Bo', maxHp: 18 })
+        + tag('ENV', { objects: [] }));
+    const { state } = play([start]);
+    const job = (playerMessage) => buildStatePrompt(state, { playerMessage }).split('YOUR JOB THIS REPLY: ')[1];
+
+    const all = job('[Rowan + Ari + Bo] TEAM ACT → Bug: Sing together');
+    assert.match(all, /Team ACT for Rowan \+ Ari \+ Bo/);
+    assert.match(all, /"team":\["Rowan","Ari","Bo"\]/);
+    assert.match(all, /Nobody else acts this round.*VOHD_ATTACK/);
+    assert.doesNotMatch(all, /VOHD_OPTIONS/);
+
+    const two = job('[Rowan + Ari] TEAM ACT → Bug: Juggle');
+    assert.match(two, /Bo acts next: end with VOHD_OPTIONS of ACT ideas for Bo/);
+    assert.doesNotMatch(two, /VOHD_ATTACK/);
+
+    const solo = job('[Rowan] ACT → Bug: Wave');
+    assert.match(solo, /It is Rowan's turn/);
+    assert.match(solo, /Ari acts next/);
+    assert.match(solo, /instead a Team ACT/);
+
+    // The engine agrees: after the full-party Team ACT nobody is left, so the enemies move next.
+    const after = play([start, user('[Rowan + Ari + Bo] TEAM ACT → Bug: Sing together'),
+        ai(tag('ACT', { actor: 'Rowan', team: ['Rowan', 'Ari', 'Bo'], target: 'Bug', act: 'Sing together', verdict: 'minor' }))]).state;
+    assert.equal(after.combat.phase, 'enemy');
+});
