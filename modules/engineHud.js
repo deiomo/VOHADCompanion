@@ -1,0 +1,296 @@
+// Draws the engine's battle HUD above the chat box and the result lines under messages.
+// Everything is built with DOM calls and textContent: names come from the AI.
+
+import { activeEnemies, currentActor, getLv, waitingMembers } from './engine/core.js';
+
+const HUD_ID = 'vohad-hud';
+const ui = { menu: null, actor: null, detailsOpen: false };
+
+function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+function button(label, className, onClick, { disabled = false, title = '' } = {}) {
+    const node = el('button', className, label);
+    node.type = 'button';
+    node.disabled = disabled;
+    if (title) node.title = title;
+    node.addEventListener('click', onClick);
+    return node;
+}
+
+function bar(value, max, className) {
+    const outer = el('div', `vohad-bar ${className}`);
+    const inner = el('div', 'vohad-bar-fill');
+    inner.style.width = `${max > 0 ? Math.round((Math.max(0, value) / max) * 100) : 0}%`;
+    outer.append(inner);
+    outer.setAttribute('role', 'img');
+    outer.setAttribute('aria-label', `${value} of ${max}`);
+    return outer;
+}
+
+function statusLabel(entity) {
+    const entries = Object.entries(entity.statuses ?? {});
+    return entries.map(([name, turns]) => `${name} ${turns}t`).join(', ');
+}
+
+function summaryLine(state) {
+    const pc = state.party[0];
+    return `${pc.name}  HP ${pc.hp}/${pc.maxHp}  ·  LV ${getLv(state)}  ·  ${state.gold} ${state.currency}`;
+}
+
+function renderDetails(state) {
+    const box = el('div', 'vohad-hud-details');
+    const party = el('div', 'vohad-hud-section');
+    party.append(el('div', 'vohad-hud-label', 'PARTY'));
+    for (const member of state.party) {
+        const row = el('div', 'vohad-member-row');
+        row.append(el('span', 'vohad-name', member.name + (member.downed ? ' (DOWNED)' : '')));
+        row.append(bar(member.hp, member.maxHp, 'vohad-bar-hp'));
+        row.append(el('span', 'vohad-num', `${member.hp}/${member.maxHp}`));
+        const status = statusLabel(member);
+        if (status) row.append(el('span', 'vohad-status', status));
+        party.append(row);
+    }
+    const items = el('div', 'vohad-hud-section');
+    items.append(el('div', 'vohad-hud-label', `INVENTORY · ${state.kills} kills · LV ${getLv(state)}`));
+    if (!state.inventory.length) items.append(el('div', 'vohad-muted', 'Empty'));
+    for (const item of state.inventory) {
+        const effects = [item.heal ? `heals ${item.heal}` : '', item.cure ? 'cures' : '', item.status ? item.status : ''].filter(Boolean).join(', ');
+        items.append(el('div', 'vohad-item-row', `${item.name} ×${item.qty}${effects ? `  (${effects})` : ''}`));
+    }
+    box.append(party, items);
+    return box;
+}
+
+function enemyRow(enemy, cls) {
+    const row = el('div', `vohad-enemy vohad-enemy-${enemy.state}`);
+    const head = el('div', 'vohad-enemy-head');
+    head.append(el('span', 'vohad-name', enemy.name));
+    const tag = enemy.state !== 'active' ? enemy.state.toUpperCase()
+        : cls === 'CLIMAX BATTLE' ? 'NO MERCY' : enemy.mercy >= 100 ? 'SPAREABLE' : '';
+    if (tag) head.append(el('span', 'vohad-enemy-tag', tag));
+    row.append(head);
+    const hp = el('div', 'vohad-stat-row');
+    hp.append(el('span', 'vohad-stat-label', 'HP'), bar(enemy.hp, enemy.maxHp, 'vohad-bar-hp'), el('span', 'vohad-num', `${enemy.hp}/${enemy.maxHp}`));
+    row.append(hp);
+    if (cls !== 'CLIMAX BATTLE') {
+        const mercy = el('div', 'vohad-stat-row');
+        mercy.append(el('span', 'vohad-stat-label', 'MERCY'), bar(enemy.mercy, 100, 'vohad-bar-mercy'), el('span', 'vohad-num', `${enemy.mercy}%`));
+        row.append(mercy);
+    }
+    const status = statusLabel(enemy);
+    if (status) row.append(el('div', 'vohad-status', status));
+    return row;
+}
+
+function partyStrip(state) {
+    const strip = el('div', 'vohad-party-strip');
+    const actor = currentActor(state);
+    const acted = state.combat?.acted ?? [];
+    for (const member of state.party) {
+        const chip = el('div', 'vohad-party-chip');
+        if (member === actor) chip.classList.add('is-turn');
+        if (member.downed) chip.classList.add('is-down');
+        if (state.combat?.phase === 'player' && acted.includes(member.name)) chip.classList.add('is-done');
+        chip.append(el('span', 'vohad-name', member.name));
+        chip.append(bar(member.hp, member.maxHp, 'vohad-bar-hp'));
+        chip.append(el('span', 'vohad-num', member.downed ? 'DOWNED' : `${member.hp}/${member.maxHp}`));
+        const status = statusLabel(member);
+        if (status) chip.append(el('span', 'vohad-status', status));
+        strip.append(chip);
+    }
+    return strip;
+}
+
+function optionRow(title, buttons) {
+    const row = el('div', 'vohad-option-row');
+    row.append(el('span', 'vohad-option-title', title));
+    const list = el('div', 'vohad-option-list');
+    list.append(...buttons);
+    row.append(list);
+    return row;
+}
+
+function playerMenu(state, actor, send) {
+    const combat = state.combat;
+    const enemies = activeEnemies(state);
+    const box = el('div', 'vohad-menu-box');
+    const opt = (label, command, autoSend = true, extra = {}) => button(label, 'vohad-option', () => send(command, autoSend), extra);
+    const who = `[${actor.name}]`;
+
+    const menus = ['FIGHT', 'ACT', 'ITEM', 'MERCY'];
+    const row = el('div', 'vohad-menu');
+    for (const name of menus) {
+        const node = button(name, 'vohad-menu-btn', () => {
+            ui.menu = ui.menu === name ? null : name;
+            refreshHud();
+        });
+        if (ui.menu === name) node.classList.add('is-selected');
+        node.setAttribute('aria-pressed', String(ui.menu === name));
+        row.append(node);
+    }
+    row.append(button('SKIP', 'vohad-menu-btn vohad-menu-small', () => send(`${who} SKIP (wait)`, true), { title: `${actor.name} waits this turn` }));
+    box.append(row);
+
+    const sub = el('div', 'vohad-submenu');
+    if (ui.menu === 'FIGHT') {
+        sub.append(optionRow('Target', enemies.map((enemy) => opt(enemy.name, `${who} FIGHT → ${enemy.name}`))));
+    } else if (ui.menu === 'ACT') {
+        for (const enemy of enemies) {
+            const ideas = (combat.options?.act?.[enemy.name] ?? []).filter((idea) => idea.toUpperCase() !== 'CHECK');
+            sub.append(optionRow(enemy.name, [
+                opt('CHECK', `${who} ACT → ${enemy.name}: CHECK`),
+                ...ideas.map((idea) => opt(idea, `${who} ACT → ${enemy.name}: ${idea}`)),
+                opt('Other…', `${who} ACT → ${enemy.name}: `, false, { title: 'Type your own action' }),
+            ]));
+        }
+        const waiting = new Set(waitingMembers(state).map((m) => m.name));
+        const teams = (combat.options?.team ?? []).filter((team) => team.members.includes(actor.name) && team.members.every((n) => waiting.has(n)) && enemies.some((e) => e.name === team.target));
+        if (teams.length) {
+            sub.append(optionRow('Team', teams.map((team) => opt(`${team.act} (${team.members.join(' + ')})`, `[${team.members.join(' + ')}] TEAM ACT → ${team.target}: ${team.act}`))));
+        }
+        const env = combat.options?.env ?? [];
+        if (env.length) sub.append(optionRow('Area', env.map((idea) => opt(idea, `${who} ${idea}`))));
+    } else if (ui.menu === 'ITEM') {
+        const items = state.inventory.filter((item) => item.qty > 0);
+        if (!items.length) sub.append(el('div', 'vohad-muted', 'No items.'));
+        for (const item of items) {
+            const label = `${item.name} ×${item.qty}`;
+            if (item.heal > 0 && state.party.length > 1) {
+                sub.append(optionRow(label, state.party.map((member) => opt(`on ${member.name}${member.downed ? ' (DOWNED)' : ''}`, `${who} ITEM → ${item.name} on ${member.name}`))));
+            } else {
+                sub.append(optionRow(label, [opt('Use', `${who} ITEM → ${item.name}`)]));
+            }
+        }
+    } else if (ui.menu === 'MERCY') {
+        sub.append(optionRow('Spare', enemies.map((enemy) => {
+            const ready = combat.cls !== 'CLIMAX BATTLE' && enemy.mercy >= 100;
+            const label = combat.cls === 'CLIMAX BATTLE' ? `${enemy.name} · locked` : `${enemy.name} · ${enemy.mercy}%`;
+            return opt(label, `${who} SPARE → ${enemy.name}`, true, { disabled: !ready, title: ready ? '' : 'MERCY must reach 100%' });
+        })));
+        sub.append(optionRow('Leave', [opt('Flee', `${who} tries to flee`, false), opt('Offer a truce', `${who} offers a truce: `, false)]));
+    }
+    if (sub.childElementCount) box.append(sub);
+    return box;
+}
+
+function defenseMenu(state, send) {
+    const box = el('div', 'vohad-menu-box');
+    const list = el('div', 'vohad-incoming');
+    for (const attack of state.combat.attacks) {
+        list.append(el('div', 'vohad-incoming-row', `${attack.attacker}: ${attack.name} → ${attack.hits.map((hit) => hit.name).join(', ')}`));
+    }
+    box.append(list);
+    const row = el('div', 'vohad-menu');
+    for (const name of ['DODGE', 'BLOCK', 'ITEM']) {
+        row.append(button(name, 'vohad-menu-btn', () => send(`${name}: `, false), { title: 'Describe how; the clearer the answer to the attack, the better' }));
+    }
+    box.append(row);
+    box.append(el('div', 'vohad-hint', 'Describe how you defend against every part of the attack, then send.'));
+    return box;
+}
+
+let lastArgs = null;
+
+/** Rebuilds the HUD from the latest state. */
+export function renderHud(state, { enabled, send, collapsed, onToggle }) {
+    lastArgs = { state, enabled, send, collapsed, onToggle };
+    let hud = document.getElementById(HUD_ID);
+    const host = document.getElementById('form_sheld');
+    if (!enabled || !state || !host || (!state.usesEngine && !state.combat)) {
+        hud?.remove();
+        return;
+    }
+    if (!hud) {
+        hud = el('div');
+        hud.id = HUD_ID;
+        hud.setAttribute('aria-label', 'VOHAD battle HUD');
+        host.prepend(hud);
+    }
+    hud.replaceChildren();
+
+    const top = el('div', 'vohad-hud-top');
+    top.append(el('span', 'vohad-hud-summary', summaryLine(state)));
+    const toggle = button(collapsed ? 'Show' : 'Hide', 'vohad-hud-toggle', onToggle);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    const details = button(ui.detailsOpen ? 'Close party & items' : 'Party & items', 'vohad-hud-toggle', () => {
+        ui.detailsOpen = !ui.detailsOpen;
+        refreshHud();
+    });
+    top.append(details, toggle);
+    hud.append(top);
+    if (collapsed) return;
+    if (ui.detailsOpen) hud.append(renderDetails(state));
+
+    if (state.gameOver) {
+        hud.append(el('div', 'vohad-gameover', 'GAME OVER'));
+        hud.append(el('div', 'vohad-hint', 'Undo with /vohad revive if this was a mistake.'));
+        return;
+    }
+    const combat = state.combat;
+    if (!combat) return;
+
+    const battle = el('div', 'vohad-battle');
+    const header = el('div', 'vohad-battle-head');
+    const phase = { player: 'PLAYER PHASE', enemy: 'ENEMY TURN', defense: 'DEFENSE' }[combat.phase];
+    header.append(el('span', 'vohad-class', combat.cls), el('span', 'vohad-round', `ROUND ${combat.round} · ${phase}`));
+    battle.append(header);
+
+    const enemies = el('div', 'vohad-enemies');
+    combat.enemies.forEach((enemy) => enemies.append(enemyRow(enemy, combat.cls)));
+    battle.append(enemies);
+    battle.append(partyStrip(state));
+
+    if (combat.phase === 'player') {
+        const actor = currentActor(state);
+        if (ui.actor !== actor?.name) {
+            ui.actor = actor?.name;
+            ui.menu = null;
+        }
+        if (actor) {
+            battle.append(el('div', 'vohad-turn', `${actor.name.toUpperCase()}'S TURN`));
+            battle.append(playerMenu(state, actor, send));
+        }
+    } else if (combat.phase === 'enemy') {
+        battle.append(el('div', 'vohad-turn', 'THE ENEMIES ARE ABOUT TO MOVE'));
+        const row = el('div', 'vohad-menu');
+        row.append(button('ENEMY TURN ▶', 'vohad-menu-btn', () => send('(Wait for the enemies to make their move.)', true)));
+        battle.append(row);
+    } else {
+        battle.append(el('div', 'vohad-turn', 'DEFEND YOURSELF'));
+        battle.append(defenseMenu(state, send));
+    }
+    hud.append(battle);
+}
+
+function refreshHud() {
+    if (lastArgs) renderHud(lastArgs.state, lastArgs);
+}
+
+export function removeHud() {
+    document.getElementById(HUD_ID)?.remove();
+}
+
+/** Puts each message's engine results under its text. */
+export function renderMessageResults(eventsByIndex, { enabled }) {
+    document.querySelectorAll('#chat .vohad-results').forEach((node) => node.remove());
+    if (!enabled) return;
+    for (const [index, events] of eventsByIndex) {
+        const block = document.querySelector(`#chat .mes[mesid="${index}"] .mes_block`);
+        const text = block?.querySelector('.mes_text');
+        if (!block || !text) continue;
+        const box = el('div', 'vohad-results');
+        box.setAttribute('aria-label', 'VOHAD engine results');
+        for (const event of events) {
+            const line = el('div', `vohad-result vohad-result-${event.kind}`);
+            const prefix = event.kind === 'warn' ? 'Engine note: ' : event.kind === 'fix' ? 'Fix: ' : '* ';
+            line.textContent = prefix + event.text;
+            box.append(line);
+        }
+        text.after(box);
+    }
+}

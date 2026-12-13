@@ -1,0 +1,242 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseTags, replayChat, currentActor, getLv } from '../modules/engine/core.js';
+import { buildStatePrompt, fxStateFromEngine } from '../modules/engine/prompt.js';
+
+const ai = (mes, extra) => ({ mes, is_user: false, extra });
+const user = (mes) => ({ mes, is_user: true });
+const tag = (name, data) => `<!-- VOHD_${name} ${JSON.stringify(data)} -->`;
+const play = (chat, opts = {}) => replayChat(chat, { pcName: 'Rowan', ...opts });
+
+test('parses comment, multi-tag and bare-line tags, skipping legacy markers', () => {
+    const text = [
+        '<!-- VOHD_PLAYER_START -->',
+        'Story.',
+        '<!-- VOHD_ACT {"actor":"Rowan","target":"Pebblesworth","act":"Wave","verdict":"minor"} VOHD_ATTACK {"attacker":"Pebblesworth","target":"Rowan"} -->',
+        'VOHD_SKIP {"actor":"Ari"}',
+        '<!-- game_over -->',
+    ].join('\n');
+    const tags = parseTags(text);
+    assert.deepEqual(tags.map((t) => t.name), ['ACT', 'ATTACK', 'SKIP', 'GAME_OVER']);
+    assert.equal(tags[0].data.verdict, 'minor');
+    assert.equal(tags[1].data.attacker, 'Pebblesworth');
+});
+
+test('broken JSON is reported, not applied', () => {
+    const { state, events } = play([ai('<!-- VOHD_GOLD {amount: 5 -->')]);
+    assert.equal(state.gold, 0);
+    assert.match(events.get(0)[0].text, /unreadable JSON/);
+});
+
+test('encounter sets HP from the class table and replay is deterministic', () => {
+    const chat = [ai(tag('ENCOUNTER', { class: 'normal battle', enemies: ['Pebblesworth', { name: 'Mossie', hp: 12 }] }))];
+    const a = play(chat).state;
+    const b = play(chat).state;
+    assert.equal(a.combat.cls, 'NORMAL BATTLE');
+    assert.equal(a.combat.enemies.length, 2);
+    const pebble = a.combat.enemies[0];
+    assert.ok(pebble.hp >= 10 && pebble.hp <= 20, `hp ${pebble.hp}`);
+    assert.equal(a.combat.enemies[1].hp, 12);
+    assert.deepEqual(a, b);
+});
+
+test('FIGHT damage, nonlethal defeat ends combat in victory with rewards', () => {
+    const chat = [
+        ai(tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies: [{ name: 'Bug', hp: 5 }] })),
+        user('FIGHT Bug'),
+        ai(tag('FIGHT', { actor: 'Rowan', target: 'Bug', verdict: 'hit' })),
+    ];
+    const { state, events } = play(chat);
+    assert.equal(state.combat, null);
+    assert.equal(state.kills, 0);
+    assert.equal(state.aftermath.outcome, 'victory');
+    assert.ok(state.gold >= 7 && state.gold <= 25);
+    assert.ok(events.get(2).some((e) => /defeated/.test(e.text)));
+    assert.equal(fxStateFromEngine(state).isResult, true);
+});
+
+test('lethal kills count toward LV and raise max HP', () => {
+    const chat = [ai(tag('ENCOUNTER', { enemies: ['A', 'B', 'C'].map((name) => ({ name, hp: 5 })) }))];
+    for (const name of ['A', 'B', 'C']) {
+        chat.push(user('x'), ai(tag('FIGHT', { target: name, lethal: true })));
+        if (name !== 'C') chat.push(user('x'), ai(tag('ATTACK', { attacker: name === 'A' ? 'B' : 'C', target: 'Rowan' }) + tag('DEFEND', { results: [{ target: 'Rowan', verdict: 'clean' }] })));
+    }
+    const { state } = play(chat);
+    assert.equal(state.kills, 3);
+    assert.equal(getLv(state), 2);
+    assert.equal(state.party[0].maxHp, 24);
+});
+
+test('ACT verdicts, repeat penalty, class caps and SPARE', () => {
+    const start = ai(tag('ENCOUNTER', { class: 'MINI-BOSS', enemies: ['Knight'] }));
+    const act = (verdict, actName = 'Bow') => ai(tag('ACT', { target: 'Knight', act: actName, verdict }));
+    const { state } = play([start, user('x'), act('breakthrough')]);
+    const knight = state.combat.enemies[0];
+    assert.ok(knight.mercy <= 50 && knight.mercy >= 50, `mini-boss breakthrough capped at 50, got ${knight.mercy}`);
+
+    const normal = ai(tag('ENCOUNTER', { enemies: ['Slime'] }));
+    const twice = play([normal, user('x'), ai(tag('ACT', { target: 'Slime', act: 'Pet', verdict: 'meaningful' })),
+        user('x'), ai(tag('ATTACK', { target: 'Rowan' }) + tag('DEFEND', { verdict: 'clean' })),
+        user('x'), ai(tag('ACT', { target: 'Slime', act: 'pet!', verdict: 'meaningful' }))]);
+    const log = [...twice.events.values()].flat().map((e) => e.text).join('\n');
+    assert.match(log, /repeated ACT/);
+
+    const spareChat = [normal, user('x'), ai(tag('SPARE', { target: 'Slime' }))];
+    const failed = play(spareChat).state;
+    assert.equal(failed.combat.enemies[0].state, 'active');
+});
+
+test('SPARE works at 100% and climax locks MERCY', () => {
+    const spared = play([
+        ai(tag('ENCOUNTER', { enemies: ['Slime'] }), { vohad_fixes: [{ op: 'mercy', target: 'Slime', value: 100 }] }), user('x'),
+        ai(tag('SPARE', { target: 'Slime' })),
+    ]);
+    assert.equal(spared.state.combat, null);
+    assert.equal(spared.state.aftermath.outcome, 'victory');
+    assert.ok(spared.events.get(2).some((e) => /spared Slime/.test(e.text)));
+
+    const climax = play([
+        ai(tag('ENCOUNTER', { class: 'CLIMAX BATTLE', enemies: ['Tyrant'] })), user('x'),
+        ai(tag('ACT', { target: 'Tyrant', act: 'Plead', verdict: 'breakthrough' })),
+    ]).state;
+    assert.equal(climax.combat.enemies[0].mercy, 0);
+});
+
+test('party takes turns one at a time, then enemies attack, then a new round', () => {
+    const chat = [
+        ai(tag('JOIN', { name: 'Ari', maxHp: 18 })),
+        ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 60 }] })),
+    ];
+    let { state } = play(chat);
+    assert.equal(currentActor(state).name, 'Rowan');
+
+    chat.push(user('Rowan acts'), ai(tag('ACT', { actor: 'Rowan', target: 'Rock', act: 'Wave', verdict: 'minor' })));
+    ({ state } = play(chat));
+    assert.equal(state.combat.phase, 'player');
+    assert.equal(currentActor(state).name, 'Ari');
+    assert.match(buildStatePrompt(state), /It is Ari's turn/);
+    assert.match(buildStatePrompt(state), /last party turn/);
+
+    chat.push(user('Ari acts'), ai(tag('FIGHT', { actor: 'Ari', target: 'Rock' })));
+    ({ state } = play(chat));
+    assert.equal(state.combat.phase, 'enemy');
+
+    chat.push(user('wait'), ai(tag('ATTACK', { attacker: 'Rock', target: 'ALL', name: 'Rockslide' })));
+    ({ state } = play(chat));
+    assert.equal(state.combat.phase, 'defense');
+    assert.equal(state.combat.attacks[0].hits.length, 2);
+
+    chat.push(user('we dodge'), ai(tag('DEFEND', { results: [{ target: 'Rowan', verdict: 'clean' }, { target: 'Ari', verdict: 'glancing' }] })));
+    ({ state } = play(chat));
+    assert.equal(state.combat.round, 2);
+    assert.equal(state.combat.phase, 'player');
+    assert.equal(state.party[0].hp, 20);
+    assert.ok(state.party[1].hp < 18);
+});
+
+test('team ACT uses both turns; invalid team ACT falls back to solo', () => {
+    const base = [ai(tag('JOIN', { name: 'Ari' })), ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 60 }] })), user('x')];
+    const team = play([...base, ai(tag('ACT', { actor: 'Rowan', team: ['Rowan', 'Ari'], target: 'Rock', act: 'Duet', verdict: 'meaningful' }))]).state;
+    assert.equal(team.combat.phase, 'enemy');
+
+    const bad = play([...base, ai(tag('ACT', { actor: 'Rowan', target: 'Rock', act: 'Solo', verdict: 'minor' })), user('x'),
+        ai(tag('ACT', { actor: 'Ari', team: ['Ari', 'Rowan'], target: 'Rock', act: 'Duet', verdict: 'minor' }))]);
+    assert.ok([...bad.events.values()].flat().some((e) => /solo ACT/.test(e.text)));
+});
+
+test('downed members are skipped and a full wipe is game over', () => {
+    const chat = [
+        ai(tag('JOIN', { name: 'Ari', maxHp: 8 })),
+        ai(tag('ENCOUNTER', { class: 'BOSS', enemies: [{ name: 'Titan', hp: 200 }] })), user('x'),
+        ai(tag('SKIP', { actor: 'Rowan' })), user('x'), ai(tag('SKIP', { actor: 'Ari' })), user('x'),
+        ai(tag('ATTACK', { attacker: 'Titan', target: 'Ari' })), user('x'),
+        ai(tag('DEFEND', { results: [{ target: 'Ari', verdict: 'full' }] }) + tag('HP', { target: 'Ari', amount: -99 })),
+    ];
+    let { state } = play(chat);
+    assert.equal(state.party[1].downed, true);
+    assert.equal(currentActor(state).name, 'Rowan');
+    chat.push(user('x'), ai(tag('SKIP', { actor: 'Rowan' })));
+    ({ state } = play(chat));
+    assert.equal(state.combat.phase, 'enemy', 'downed Ari is skipped');
+    chat.push(user('x'), ai(tag('HP', { target: 'Rowan', amount: -999 })));
+    ({ state } = play(chat));
+    assert.equal(state.gameOver, true);
+    assert.equal(fxStateFromEngine(state).isGameOver, true);
+});
+
+test('items heal, revive, run out; gold cannot go negative', () => {
+    const chat = [
+        ai(tag('GIVE', { item: 'Fizzy Plum', qty: 1, heal: 8 }) + tag('GOLD', { amount: 10 }) + tag('HP', { target: 'Rowan', amount: -10 })),
+        user('x'), ai(tag('ITEM', { item: 'fizzy plum' }) + tag('GOLD', { amount: -50 })),
+        user('x'), ai(tag('ITEM', { item: 'Fizzy Plum' })),
+    ];
+    const { state, events } = play(chat);
+    assert.equal(state.party[0].hp, 18);
+    assert.equal(state.inventory.length, 0);
+    assert.equal(state.gold, 10);
+    assert.ok(events.get(2).some((e) => /only 10/.test(e.text)));
+    assert.ok(events.get(4).some((e) => /no "Fizzy Plum"/.test(e.text)));
+});
+
+test('defense verdicts scale damage and counters inspire', () => {
+    const run = (verdict) => play([
+        ai(tag('ENCOUNTER', { class: 'MINI-BOSS', enemies: [{ name: 'Knight', hp: 40 }] })), user('x'),
+        ai(tag('SKIP', {}) + tag('ATTACK', { attacker: 'Knight', target: 'Rowan', name: 'Slash' })), user('x'),
+        ai(tag('DEFEND', { results: [{ target: 'Rowan', verdict }] })),
+    ]).state;
+    const full = 20 - run('full').party[0].hp;
+    const half = 20 - run('glancing').party[0].hp;
+    assert.ok(full >= 5 && full <= 7, `mini-boss hit ~30% of 20, got ${full}`);
+    assert.equal(half, Math.max(1, Math.round(full / 2)));
+    assert.equal(run('clean').party[0].hp, 20);
+    assert.equal(run('counter').party[0].statuses.INSPIRED, 1, 'INSPIRED from a counter lasts into the next round');
+    const nextRound = play([
+        ai(tag('ENCOUNTER', { enemies: [{ name: 'Slime', hp: 40 }] })), user('x'),
+        ai(tag('SKIP', {}) + tag('ATTACK', { target: 'Rowan' })), user('x'),
+        ai(tag('DEFEND', { verdict: 'counter' })), user('x'),
+        ai(tag('FIGHT', { target: 'Slime' })),
+    ]);
+    assert.equal(nextRound.state.party[0].statuses.INSPIRED, undefined, 'used up by the FIGHT');
+});
+
+test('aftermath prompt asks for the dropped item, once', () => {
+    let found = null;
+    for (let seed = 0; seed < 60 && !found; seed++) {
+        const chat = [ai(tag('ENCOUNTER', { enemies: [{ name: 'Bug', hp: 1 }] })), user('x'), ai(tag('FIGHT', { target: 'Bug', verdict: 'critical', try: seed }))];
+        const { state } = play(chat);
+        if (state.aftermath?.drop) found = chat;
+    }
+    assert.ok(found, 'some seed drops an item');
+    assert.match(buildStatePrompt(play(found).state), /An item dropped/);
+    const after = play([...found, user('look'), ai('Nice.')]).state;
+    assert.doesNotMatch(buildStatePrompt(after), /An item dropped/);
+});
+
+test('fixes stored on messages correct the state', () => {
+    const chat = [ai(tag('GOLD', { amount: 5 }), { vohad_fixes: [{ op: 'gold', value: 99 }, { op: 'hp', target: 'Rowan', value: 3 }] })];
+    const { state, events } = play(chat);
+    assert.equal(state.gold, 99);
+    assert.equal(state.party[0].hp, 3);
+    assert.ok(events.get(0).some((e) => e.kind === 'fix'));
+});
+
+test('prompt stays short', () => {
+    const chat = [ai(tag('JOIN', { name: 'Ari' }) + tag('GIVE', { item: 'Bun', heal: 3 })), ai(tag('ENCOUNTER', { enemies: ['A', 'B'] }))];
+    const prompt = buildStatePrompt(play(chat).state);
+    assert.ok(prompt.length < 1600, `prompt is ${prompt.length} chars`);
+});
+
+test('no-game-over option turns a wipe into a defeat', () => {
+    const chat = [
+        ai(tag('ENCOUNTER', { class: 'BOSS', enemies: [{ name: 'Titan', hp: 200 }] })), user('x'),
+        ai(tag('HP', { target: 'Rowan', amount: -999 })),
+    ];
+    const strict = play(chat).state;
+    assert.equal(strict.gameOver, true);
+    const soft = play(chat, { noGameOver: true }).state;
+    assert.equal(soft.gameOver, false);
+    assert.equal(soft.combat, null);
+    assert.equal(soft.aftermath.outcome, 'defeat');
+    assert.equal(soft.party[0].hp, 1);
+    assert.match(buildStatePrompt(soft), /DEFEAT/);
+});

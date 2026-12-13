@@ -1,0 +1,975 @@
+// VOHAD combat engine: replays the chat's VOHD tags into one authoritative game state.
+// Pure module (no SillyTavern imports) so it can be tested in Node.
+
+import * as R from './rules.js';
+
+export const TAG_NAMES = [
+    'ENCOUNTER', 'OPTIONS', 'FIGHT', 'ACT', 'ITEM', 'SPARE', 'SKIP', 'ATTACK', 'DEFEND', 'END',
+    'STATUS', 'GIVE', 'TAKE', 'GOLD', 'HP', 'KILL', 'JOIN', 'LEAVE', 'SETUP',
+];
+
+const COMMENT_TAG = /<!--\s*VOHD_[A-Z_]+\b[\s\S]*?-->/g;
+const LINE_TAG = /^[ \t]*\[?VOHD_([A-Z_]+)[ \t]*(\{.*\})[ \t]*\]?[ \t]*$/gm;
+const GAME_OVER = /<!--\s*game_over\s*-->/i;
+const PC_ALIASES = new Set(['you', 'pc', 'player', 'user', 'me', '{{user}}']);
+
+// ---------- parsing ----------
+
+function parseJsonLoose(body) {
+    const text = String(body ?? '').trim();
+    if (!text) return {};
+    const attempts = [
+        text,
+        text.replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').replace(/,\s*([}\]])/g, '$1'),
+    ];
+    for (const attempt of attempts) {
+        try {
+            const value = JSON.parse(attempt);
+            if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+        } catch { /* try the next form */ }
+    }
+    return null;
+}
+
+const INNER_TAG = /VOHD_([A-Z_]+)\b/g;
+
+/** Splits one HTML comment that may hold several tags. */
+function readComment(body, offset, raw, found) {
+    const starts = [];
+    INNER_TAG.lastIndex = 0;
+    let match;
+    while ((match = INNER_TAG.exec(body))) starts.push({ at: match.index, name: match[1].toUpperCase(), len: match[0].length });
+    starts.forEach((start, i) => {
+        if (!TAG_NAMES.includes(start.name)) return;
+        const end = i + 1 < starts.length ? starts[i + 1].at : body.length;
+        const json = body.slice(start.at + start.len, end);
+        found.push({ name: start.name, data: parseJsonLoose(json), at: offset + start.at, raw: starts.length > 1 ? `VOHD_${start.name}${json}`.trim() : raw });
+    });
+}
+
+/** Finds every VOHD tag in a message, in the order written. */
+export function parseTags(text) {
+    const source = String(text ?? '');
+    const found = [];
+    const covered = [];
+    COMMENT_TAG.lastIndex = 0;
+    let match;
+    while ((match = COMMENT_TAG.exec(source))) {
+        covered.push([match.index, match.index + match[0].length]);
+        const bodyStart = match[0].indexOf('VOHD_');
+        readComment(match[0].slice(bodyStart, -3), match.index + bodyStart, match[0], found);
+    }
+    LINE_TAG.lastIndex = 0;
+    while ((match = LINE_TAG.exec(source))) {
+        const at = match.index;
+        if (covered.some(([from, to]) => at >= from && at < to)) continue;
+        const name = match[1].toUpperCase();
+        if (!TAG_NAMES.includes(name)) continue;
+        found.push({ name, data: parseJsonLoose(match[2]), at, raw: match[0].trim() });
+    }
+    if (GAME_OVER.test(source)) {
+        found.push({ name: 'GAME_OVER', data: {}, at: source.search(GAME_OVER), raw: '<!-- game_over -->' });
+    }
+    return found.sort((a, b) => a.at - b.at);
+}
+
+// ---------- dice ----------
+
+export function hashString(value) {
+    let hash = 2166136261 >>> 0;
+    const text = String(value);
+    for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+}
+
+export function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+const rollInt = (rng, min, max) => min + Math.floor(rng() * (max - min + 1));
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const toInt = (value) => {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.round(number) : null;
+};
+const cleanText = (value, max = 60) => String(value ?? '').replace(/[\r\n<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// ---------- state ----------
+
+function makeMember(name, maxHp, pc = false) {
+    return { name, hp: maxHp, maxHp, statuses: {}, downed: false, pc };
+}
+
+export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, currency = R.DEFAULT_CURRENCY, noGameOver = false } = {}) {
+    const maxHp = clamp(toInt(baseMaxHp) ?? R.DEFAULT_PC_MAX_HP, 1, 999);
+    return {
+        v: 1,
+        currency: cleanText(currency, 20) || R.DEFAULT_CURRENCY,
+        gold: 0,
+        kills: 0,
+        party: [makeMember(cleanText(pcName, 40) || 'You', maxHp, true)],
+        inventory: [],
+        combat: null,
+        gameOver: false,
+        hopesUsed: false,
+        aftermath: null,
+        lastEvents: [],
+        usesEngine: false,
+        noGameOver: Boolean(noGameOver),
+    };
+}
+
+export function getLv(state) {
+    return R.lvForKills(state.kills);
+}
+
+function findByName(list, name) {
+    const key = norm(name);
+    if (!key) return null;
+    const exact = list.find((item) => norm(item.name) === key);
+    if (exact) return exact;
+    for (const test of [
+        (n) => n.startsWith(key) || key.startsWith(n),
+        (n) => n.includes(key) || key.includes(n),
+    ]) {
+        const hits = list.filter((item) => norm(item.name) && test(norm(item.name)));
+        if (hits.length === 1) return hits[0];
+    }
+    return null;
+}
+
+export function findMember(state, name) {
+    if (PC_ALIASES.has(String(name ?? '').trim().toLowerCase())) return state.party[0];
+    return findByName(state.party, name);
+}
+
+function findEnemy(combat, name, { activeOnly = false } = {}) {
+    if (!combat) return null;
+    const list = activeOnly ? combat.enemies.filter((e) => e.state === 'active') : combat.enemies;
+    return findByName(list, name);
+}
+
+export function activeEnemies(state) {
+    return state.combat ? state.combat.enemies.filter((enemy) => enemy.state === 'active') : [];
+}
+
+export function currentActor(state) {
+    const combat = state.combat;
+    if (!combat || combat.phase !== 'player') return null;
+    return state.party.find((m) => !m.downed && !combat.acted.includes(m.name)) ?? null;
+}
+
+/** Party members who still have a turn this round, in order. */
+export function waitingMembers(state) {
+    const combat = state.combat;
+    if (!combat || combat.phase !== 'player') return [];
+    return state.party.filter((m) => !m.downed && !combat.acted.includes(m.name));
+}
+
+function hasStatus(entity, status) {
+    return (entity?.statuses?.[status] ?? 0) > 0;
+}
+
+/** Gives a status that lasts through the next full round. */
+function giveStatus(state, entity, status, turns) {
+    entity.statuses[status] = turns;
+    if (state.combat) state.combat.fresh = [...new Set([...(state.combat.fresh ?? []), `${entity.name}|${status}`])];
+}
+
+function useUp(entity, status) {
+    if (entity?.statuses) delete entity.statuses[status];
+}
+
+// ---------- events ----------
+
+function say(events, kind, text) {
+    events.push({ kind, text });
+}
+
+function addKills(state, count, events) {
+    const before = getLv(state);
+    state.kills = Math.max(0, state.kills + count);
+    const after = getLv(state);
+    if (after === before) return;
+    const change = R.HP_PER_LV * (after - before);
+    for (const member of state.party) {
+        member.maxHp = Math.max(1, member.maxHp + change);
+        member.hp = member.downed ? 0 : clamp(member.hp + change, 1, member.maxHp);
+    }
+    say(events, 'bad', `LV ${after > before ? 'increased' : 'set'} to ${after}. Max HP ${change > 0 ? '+' : ''}${change}.`);
+}
+
+// ---------- combat flow ----------
+
+function enemyMaxHp(state, cls, entry, rng) {
+    const [min, max] = R.ENEMY_HP[cls];
+    const scale = 1 + 0.25 * (getLv(state) - 1);
+    const size = R.ENEMY_SIZE[String(entry?.size ?? '').toLowerCase()] ?? 1;
+    const lo = Math.round(min * scale * size);
+    const hi = Math.round(max * scale * size);
+    const wanted = toInt(entry?.hp);
+    if (wanted !== null) return clamp(wanted, Math.max(1, Math.round(lo * 0.5)), Math.round(hi * 1.5));
+    return rollInt(rng, lo, hi);
+}
+
+function startOrJoinEncounter(state, data, rng, events) {
+    if (state.gameOver) {
+        say(events, 'warn', 'Ignored a new encounter after game over.');
+        return;
+    }
+    let cls = R.normalizeClass(data.class ?? data.cls);
+    if (cls === 'BATTLE OF HOPES AND DREAMS' && (getLv(state) > 1 || (state.hopesUsed && !state.combat))) {
+        say(events, 'warn', 'BATTLE OF HOPES AND DREAMS needs LV 1 and happens once per campaign. Counted as a BOSS battle.');
+        cls = 'BOSS';
+    }
+    const list = Array.isArray(data.enemies) ? data.enemies : (data.enemy ? [data.enemy] : []);
+    const entries = list.map((entry) => (typeof entry === 'string' ? { name: entry } : entry))
+        .filter((entry) => cleanText(entry?.name));
+
+    if (!state.combat) {
+        if (!entries.length) {
+            say(events, 'warn', 'Encounter had no enemies, so it was ignored.');
+            return;
+        }
+        if (cls === 'BATTLE OF HOPES AND DREAMS') state.hopesUsed = true;
+        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, fresh: [] };
+        state.aftermath = null;
+        say(events, 'info', `${cls} begins!`);
+    } else if (data.class || data.cls) {
+        state.combat.cls = cls;
+    }
+
+    for (const entry of entries.slice(0, 8)) {
+        const name = cleanText(entry.name, 40);
+        if (findEnemy(state.combat, name) && norm(findEnemy(state.combat, name).name) === norm(name)) continue;
+        const maxHp = enemyMaxHp(state, state.combat.cls, entry, rng);
+        state.combat.enemies.push({ name, hp: maxHp, maxHp, mercy: 0, statuses: {}, state: 'active' });
+        say(events, 'info', `${name} appears (HP ${maxHp}).`);
+    }
+}
+
+function setOptions(state, data) {
+    if (!state.combat) return;
+    const act = {};
+    const source = data.act ?? data.acts ?? {};
+    const pairs = Array.isArray(source)
+        ? source.map((row) => [row?.target ?? row?.enemy, row?.acts ?? row?.options])
+        : Object.entries(source);
+    for (const [target, acts] of pairs) {
+        const enemy = findEnemy(state.combat, target, { activeOnly: true });
+        if (!enemy || !Array.isArray(acts)) continue;
+        act[enemy.name] = acts.map((a) => cleanText(a, 60)).filter(Boolean).slice(0, 6);
+    }
+    const team = (Array.isArray(data.team) ? data.team : []).map((row) => ({
+        members: (Array.isArray(row?.members) ? row.members : []).map((n) => findMember(state, n)?.name).filter(Boolean),
+        target: findEnemy(state.combat, row?.target, { activeOnly: true })?.name ?? null,
+        act: cleanText(row?.act, 60),
+    })).filter((row) => row.members.length >= 2 && row.act).slice(0, 4);
+    const env = (Array.isArray(data.env) ? data.env : []).map((e) => cleanText(e, 60)).filter(Boolean).slice(0, 4);
+    state.combat.options = { act, team, env };
+}
+
+/** Who is acting: the named member if valid, else whoever is up next. */
+function resolveActor(state, data, events) {
+    const name = data.actor ?? data.by ?? data.member;
+    let member = name ? findMember(state, name) : null;
+    if (name && !member) say(events, 'warn', `Unknown party member "${cleanText(name)}"; used whoever was up next.`);
+    member ??= currentActor(state) ?? state.party.find((m) => !m.downed) ?? null;
+    if (member?.downed) {
+        say(events, 'warn', `${member.name} is DOWNED and can't act.`);
+        return null;
+    }
+    return member;
+}
+
+function canTakeTurn(state, label, events) {
+    if (!state.combat) {
+        say(events, 'warn', `${label} outside combat was ignored.`);
+        return false;
+    }
+    if (state.combat.phase !== 'player') {
+        say(events, 'warn', `${label} came during the enemies' turn and was ignored.`);
+        return false;
+    }
+    return true;
+}
+
+function useTurn(state, member, events) {
+    const combat = state.combat;
+    if (!combat || !member) return;
+    if (combat.acted.includes(member.name)) {
+        say(events, 'warn', `${member.name} already acted this round.`);
+        return;
+    }
+    combat.acted.push(member.name);
+}
+
+function pickTarget(state, name, events, label) {
+    const enemy = findEnemy(state.combat, name, { activeOnly: true });
+    if (enemy) return enemy;
+    const active = activeEnemies(state);
+    if (!name && active.length === 1) return active[0];
+    say(events, 'warn', `${label}: no active enemy named "${cleanText(name) || '?'}".`);
+    return null;
+}
+
+function doFight(state, data, rng, events) {
+    if (!canTakeTurn(state, 'FIGHT', events)) return;
+    const actor = resolveActor(state, data, events);
+    if (!actor) return;
+    const target = pickTarget(state, data.target, events, 'FIGHT');
+    if (target) {
+        const verdict = R.normalizeVerdict(data.verdict, R.FIGHT_VERDICTS, 'hit');
+        let damage = (rollInt(rng, 1, 6) + R.fightPower(getLv(state))) * R.FIGHT_VERDICTS[verdict];
+        if (hasStatus(actor, 'INSPIRED')) { damage *= 1.5; useUp(actor, 'INSPIRED'); }
+        if (hasStatus(actor, 'RATTLED')) damage *= 0.75;
+        if (hasStatus(actor, 'EXHAUSTED')) damage *= 0.75;
+        if (hasStatus(target, 'OFF-BALANCE')) damage *= 1.25;
+        if (hasStatus(target, 'BOUND')) damage *= 1.15;
+        if (hasStatus(target, 'GUARDED')) damage *= 0.5;
+        damage = damage > 0 ? Math.max(1, Math.round(damage)) : 0;
+
+        if (!damage) {
+            say(events, 'info', `${actor.name} missed ${target.name}.`);
+        } else {
+            target.hp = Math.max(0, target.hp - damage);
+            say(events, 'info', `${actor.name} dealt ${damage} damage to ${target.name}${verdict === 'critical' ? ' (critical)' : ''}. HP ${target.hp}/${target.maxHp}.`);
+            if (target.hp === 0) {
+                if (data.lethal === true || String(data.lethal).toLowerCase() === 'true') {
+                    target.state = 'killed';
+                    say(events, 'bad', `${target.name} was killed.`);
+                    addKills(state, 1, events);
+                } else {
+                    target.state = 'defeated';
+                    say(events, 'good', `${target.name} was defeated.`);
+                }
+            }
+        }
+    }
+    useTurn(state, actor, events);
+}
+
+function mercyCap(cls, verdict, isTeam) {
+    const caps = R.MERCY_CAPS[cls];
+    if (isTeam) return caps.team;
+    return verdict === 'breakthrough' ? caps.big : caps.solo;
+}
+
+function doAct(state, data, rng, events) {
+    if (!canTakeTurn(state, 'ACT', events)) return;
+    const actor = resolveActor(state, data, events);
+    if (!actor) return;
+    const combat = state.combat;
+
+    let team = [actor];
+    if (Array.isArray(data.team) && data.team.length >= 2) {
+        const members = data.team.map((n) => findMember(state, n));
+        const unique = [...new Set(members)];
+        const problem = members.some((m) => !m) ? 'an unknown member'
+            : unique.some((m) => m.downed) ? 'a DOWNED member'
+                : unique.some((m) => combat.acted.includes(m.name)) ? 'someone who already acted'
+                    : unique.some((m) => hasStatus(m, 'EXHAUSTED')) ? 'an EXHAUSTED member' : null;
+        if (problem || unique.length < 2) {
+            say(events, 'warn', `Team ACT needs every member ready (it included ${problem ?? 'only one member'}); counted as ${actor.name}'s solo ACT.`);
+        } else {
+            team = unique.includes(actor) ? unique : [actor, ...unique];
+        }
+    }
+
+    const actName = cleanText(data.act ?? data.action, 60) || 'ACT';
+    const target = pickTarget(state, data.target, events, `ACT ${actName}`);
+    if (target) {
+        let verdict = norm(actName) === 'check' ? 'check' : R.normalizeVerdict(data.verdict, R.ACT_VERDICTS, null);
+        if (!verdict) {
+            say(events, 'warn', `ACT "${actName}" had no verdict; counted as minor.`);
+            verdict = 'minor';
+        }
+        const isTeam = team.length > 1;
+        const [lo, hi] = R.ACT_VERDICTS[verdict];
+        let gain = rollInt(rng, lo, hi);
+        const key = `${norm(target.name)}|${norm(actName)}`;
+        const repeats = verdict === 'check' ? 0 : (combat.actHistory[key] ?? 0);
+        if (verdict !== 'check') combat.actHistory[key] = repeats + 1;
+
+        if (gain > 0) {
+            if (team.some((m) => hasStatus(m, 'INSPIRED'))) { gain *= 1.5; team.forEach((m) => useUp(m, 'INSPIRED')); }
+            if (hasStatus(actor, 'RATTLED')) gain *= 0.75;
+            if (hasStatus(target, 'FLUSTERED') || hasStatus(target, 'CHARMED')) gain *= 1.5;
+            if (hasStatus(target, 'TIRED')) gain *= 1.25;
+            if (hasStatus(target, 'GUARDED')) gain *= 0.5;
+            if (hasStatus(target, 'ENRAGED') && verdict === 'minor') gain = 0;
+            gain *= 0.5 ** repeats;
+            const cap = mercyCap(combat.cls, verdict, isTeam);
+            if (cap !== null) gain = Math.min(gain, cap);
+            gain = Math.round(gain);
+        }
+
+        const who = isTeam ? team.map((m) => m.name).join(' + ') : actor.name;
+        if (combat.cls === 'CLIMAX BATTLE' && gain > 0) {
+            say(events, 'info', `${who}: ${actName}. MERCY is disabled in a CLIMAX BATTLE.`);
+        } else if (verdict === 'check') {
+            say(events, 'info', `${who} checked ${target.name}.`);
+        } else {
+            const before = target.mercy;
+            target.mercy = clamp(before + gain, 0, 100);
+            const sign = gain >= 0 ? '+' : '';
+            const note = repeats ? ' (repeated ACT, weaker)' : '';
+            say(events, gain < 0 ? 'bad' : 'info', `${who}: ${actName} → ${target.name} MERCY ${sign}${gain}%${note} (${before}% → ${target.mercy}%).`);
+            if (target.mercy >= 100 && before < 100) say(events, 'good', `${target.name} can be SPARED.`);
+        }
+    }
+    team.forEach((member) => useTurn(state, member, events));
+}
+
+function findItem(state, name) {
+    return findByName(state.inventory.filter((item) => item.qty > 0), name);
+}
+
+function doItem(state, data, events) {
+    const inCombat = Boolean(state.combat);
+    if (inCombat && !['player', 'defense'].includes(state.combat.phase)) {
+        say(events, 'warn', 'ITEM came during the enemies\' turn and was ignored.');
+        return;
+    }
+    const actor = inCombat ? resolveActor(state, data, events) : state.party[0];
+    if (!actor) return;
+    const item = findItem(state, data.item ?? data.name);
+    if (!item) {
+        say(events, 'warn', `There is no "${cleanText(data.item ?? data.name) || '?'}" in the inventory.`);
+    } else {
+        const target = data.target ? findMember(state, data.target) : actor;
+        if (!target) {
+            say(events, 'warn', `ITEM: unknown target "${cleanText(data.target)}".`);
+        } else {
+            const parts = [];
+            if (item.heal > 0) {
+                const before = target.hp;
+                target.hp = Math.min(target.maxHp, target.hp + item.heal);
+                if (target.downed && target.hp > 0) {
+                    target.downed = false;
+                    parts.push(`${target.name} is back up`);
+                }
+                parts.push(`${target.name} recovered ${target.hp - before} HP (${target.hp}/${target.maxHp})`);
+            }
+            if (item.cure) {
+                R.PARTY_DEBUFFS.forEach((status) => useUp(target, status));
+                parts.push('statuses cured');
+            }
+            if (item.status && R.PARTY_BUFFS.includes(item.status)) {
+                giveStatus(state, target, item.status, 1);
+                parts.push(`${target.name} is ${item.status}`);
+            }
+            if (item.consumable) item.qty -= 1;
+            say(events, 'good', `${actor.name} used ${item.name}${parts.length ? `: ${parts.join(', ')}` : ''}.`);
+            state.inventory = state.inventory.filter((entry) => entry.qty > 0);
+        }
+    }
+    if (inCombat && state.combat.phase === 'player') useTurn(state, actor, events);
+}
+
+function doSpare(state, data, events) {
+    if (!canTakeTurn(state, 'SPARE', events)) return;
+    const actor = resolveActor(state, data, events);
+    if (!actor) return;
+    const target = pickTarget(state, data.target, events, 'SPARE');
+    if (target) {
+        if (state.combat.cls === 'CLIMAX BATTLE') {
+            say(events, 'warn', `SPARE failed: MERCY is locked in a CLIMAX BATTLE.`);
+        } else if (target.mercy >= 100) {
+            target.state = 'spared';
+            say(events, 'good', `${actor.name} spared ${target.name}.`);
+        } else {
+            say(events, 'info', `SPARE failed: ${target.name}'s MERCY is ${target.mercy}%.`);
+        }
+    }
+    useTurn(state, actor, events);
+}
+
+function doSkip(state, data, events) {
+    if (!canTakeTurn(state, 'SKIP', events)) return;
+    const actor = resolveActor(state, data, events);
+    if (!actor) return;
+    say(events, 'info', `${actor.name} waited.`);
+    useTurn(state, actor, events);
+}
+
+function doAttack(state, data, rng, events) {
+    const combat = state.combat;
+    if (!combat) {
+        say(events, 'warn', 'An enemy attack outside combat was ignored.');
+        return;
+    }
+    const attacker = findEnemy(combat, data.attacker ?? data.enemy ?? data.from, { activeOnly: true })
+        ?? (activeEnemies(state).length === 1 && !(data.attacker ?? data.enemy) ? activeEnemies(state)[0] : null);
+    if (!attacker) {
+        say(events, 'warn', `Attack from unknown or inactive enemy "${cleanText(data.attacker ?? data.enemy) || '?'}" was ignored.`);
+        return;
+    }
+    if (hasStatus(attacker, 'FEAR')) {
+        say(events, 'info', `${attacker.name} is too afraid to attack.`);
+        return;
+    }
+    if (combat.phase === 'player' && waitingMembers(state).length) {
+        say(events, 'warn', `Enemies attacked before ${waitingMembers(state).map((m) => m.name).join(', ')} acted.`);
+    }
+
+    const rawTarget = data.target ?? data.targets ?? 'PC';
+    const names = Array.isArray(rawTarget) ? rawTarget : [rawTarget];
+    const all = names.some((n) => String(n).trim().toUpperCase() === 'ALL');
+    let targets = all ? state.party.filter((m) => !m.downed) : names.map((n) => findMember(state, n)).filter(Boolean);
+    targets = [...new Set(targets)].filter((m) => !m.downed);
+    if (!targets.length) targets = state.party.filter((m) => !m.downed).slice(0, 1);
+    if (!targets.length) return;
+
+    let power = R.ATTACK_POWER[combat.cls] * (all && targets.length > 1 ? 0.75 : 1);
+    if (hasStatus(attacker, 'TIRED')) power *= 0.75;
+    if (hasStatus(attacker, 'ENRAGED')) power *= 1.25;
+    if (hasStatus(attacker, 'GUARDED')) power *= 0.5;
+    if (hasStatus(attacker, 'DISTRACTED')) power *= 0.85;
+
+    const name = cleanText(data.name ?? data.attack, 50) || 'Attack';
+    const hits = targets.map((member) => ({
+        name: member.name,
+        damage: Math.max(1, Math.round(member.maxHp * power * (0.8 + rng() * 0.4))),
+    }));
+    combat.attacks.push({ attacker: attacker.name, name, hits });
+    combat.phase = 'defense';
+    say(events, 'bad', `${attacker.name}: ${name} → ${hits.map((h) => `${h.name} (up to ${h.damage})`).join(', ')}.`);
+}
+
+function doDefend(state, data, rng, events) {
+    const combat = state.combat;
+    if (!combat || combat.phase !== 'defense' || !combat.attacks.length) {
+        say(events, 'warn', 'A defense result came with no incoming attack and was ignored.');
+        return;
+    }
+    const results = Array.isArray(data.results) ? data.results : [data];
+    const lookup = (attack, member) => {
+        const forMember = results.filter((r) => r?.target && findMember(state, r.target) === member);
+        return forMember.find((r) => r.attacker && findEnemy(combat, r.attacker)?.name === attack.attacker)
+            ?? forMember.find((r) => !r.attacker)
+            ?? forMember[0]
+            ?? results.find((r) => r && !r.target && r.verdict);
+    };
+
+    for (const attack of combat.attacks) {
+        for (const hit of attack.hits) {
+            const member = findMember(state, hit.name);
+            if (!member || member.downed) continue;
+            const result = lookup(attack, member);
+            let verdict = R.normalizeVerdict(result?.verdict, R.DEFENSE_VERDICTS, null);
+            if (!verdict) {
+                say(events, 'warn', `No defense verdict for ${member.name} against ${attack.name}; counted as a full hit.`);
+                verdict = 'full';
+            }
+            let damage = hit.damage * R.DEFENSE_VERDICTS[verdict];
+            if (damage > 0 && hasStatus(member, 'BRACED')) {
+                damage *= 0.5;
+                useUp(member, 'BRACED');
+            }
+            damage = damage > 0 ? Math.max(1, Math.round(damage)) : 0;
+            member.hp = Math.max(0, member.hp - damage);
+            const label = { full: 'full hit', glancing: 'glancing', clean: 'clean avoid', counter: 'creative counter' }[verdict];
+            say(events, damage ? 'bad' : 'good', `${attack.name} vs ${member.name}: ${label}${damage ? `, took ${damage}. HP ${member.hp}/${member.maxHp}` : ', no damage'}.`);
+            if (verdict === 'counter') {
+                giveStatus(state, member, 'INSPIRED', 1);
+                say(events, 'good', `${member.name} is INSPIRED for the next turn.`);
+            }
+            if (member.hp === 0) {
+                member.downed = true;
+                say(events, 'bad', `${member.name} is DOWNED.`);
+            }
+        }
+    }
+    combat.attacks = [];
+    if (!state.party.some((m) => !m.downed)) return;
+    startNextRound(state, rng, events);
+}
+
+function tickStatuses(entity, rng, events, isEnemy, fresh) {
+    for (const status of R.TICK_STATUSES) {
+        if (!hasStatus(entity, status)) continue;
+        if (isEnemy ? entity.state !== 'active' : entity.downed) continue;
+        const damage = rollInt(rng, ...R.TICK_DAMAGE);
+        entity.hp = Math.max(isEnemy ? 1 : 0, entity.hp - damage);
+        say(events, 'bad', `${entity.name} took ${damage} from ${status}. HP ${entity.hp}/${entity.maxHp}.`);
+        if (!isEnemy && entity.hp === 0) {
+            entity.downed = true;
+            say(events, 'bad', `${entity.name} is DOWNED.`);
+        }
+    }
+    for (const status of Object.keys(entity.statuses)) {
+        if (fresh.has(`${entity.name}|${status}`)) continue;
+        entity.statuses[status] -= 1;
+        if (entity.statuses[status] <= 0) delete entity.statuses[status];
+    }
+}
+
+function startNextRound(state, rng, events) {
+    const combat = state.combat;
+    combat.round += 1;
+    combat.acted = [];
+    combat.attacks = [];
+    combat.phase = 'player';
+    const fresh = new Set(combat.fresh ?? []);
+    combat.fresh = [];
+    for (const member of state.party) tickStatuses(member, rng, events, false, fresh);
+    for (const enemy of combat.enemies) tickStatuses(enemy, rng, events, true, fresh);
+}
+
+function endCombat(state, outcome, rng, events) {
+    const combat = state.combat;
+    if (!combat) return;
+    const aftermath = { outcome, cls: combat.cls, gold: 0, drop: false };
+    if (outcome === 'victory') {
+        aftermath.gold = (rollInt(rng, 1, 10) + rollInt(rng, 1, 10) + 5) * R.REWARD_MULTIPLIER[combat.cls];
+        aftermath.drop = rollInt(rng, 1, 100) <= R.ITEM_DROP_CHANCE;
+        state.gold += aftermath.gold;
+        say(events, 'good', `YOU WON! Got ${aftermath.gold} ${state.currency}.${aftermath.drop ? ' Something dropped!' : ''}`);
+    } else if (outcome === 'reset') {
+        say(events, 'info', 'Battle reset.');
+    } else if (outcome === 'defeat') {
+        say(events, 'bad', 'The party was overwhelmed. DEFEAT.');
+    } else {
+        say(events, 'info', outcome === 'escape' ? 'You escaped.' : 'The fight ended in a truce.');
+    }
+    for (const member of state.party) {
+        member.statuses = {};
+        if (member.downed && outcome !== 'reset') {
+            member.downed = false;
+            member.hp = 1;
+            say(events, 'info', `${member.name} gets back up (1 HP).`);
+        }
+    }
+    state.combat = null;
+    state.aftermath = outcome === 'reset' ? null : aftermath;
+}
+
+function doEnd(state, data, rng, events) {
+    if (!state.combat) return;
+    const outcome = String(data.outcome ?? data.result ?? '').toLowerCase();
+    if (/victory|win/.test(outcome)) {
+        if (activeEnemies(state).length && state.combat.cls !== 'BATTLE OF HOPES AND DREAMS') {
+            say(events, 'warn', 'VICTORY was claimed while enemies are still fighting; ignored.');
+            return;
+        }
+        endCombat(state, 'victory', rng, events);
+    } else if (/truce|peace|negotiat/.test(outcome)) {
+        endCombat(state, 'truce', rng, events);
+    } else {
+        endCombat(state, 'escape', rng, events);
+    }
+}
+
+// ---------- world tags ----------
+
+function doStatus(state, data, events) {
+    const status = cleanText(data.status ?? data.name, 20).toUpperCase().replace(/\s+/g, '-');
+    if (!status) return;
+    const turns = clamp(toInt(data.turns) ?? 1, 1, R.MAX_STATUS_TURNS);
+    const target = findMember(state, data.target) ?? findEnemy(state.combat, data.target, { activeOnly: true });
+    if (!target) {
+        say(events, 'warn', `STATUS: unknown target "${cleanText(data.target) || '?'}".`);
+        return;
+    }
+    if (data.remove === true || turns <= 0) {
+        useUp(target, status);
+        say(events, 'info', `${target.name} is no longer ${status}.`);
+        return;
+    }
+    if (status === 'FEAR' && state.combat && state.combat.cls !== 'NORMAL BATTLE' && target.mercy !== undefined) {
+        say(events, 'warn', 'FEAR does not work on MINI-BOSS or stronger enemies.');
+        return;
+    }
+    giveStatus(state, target, status, turns);
+    say(events, 'info', `${target.name} is ${status} (${turns} turn${turns > 1 ? 's' : ''}).`);
+}
+
+function doGive(state, data, events) {
+    const name = cleanText(data.item ?? data.name, 40);
+    if (!name) return;
+    const qty = clamp(toInt(data.qty ?? data.quantity) ?? 1, 1, 99);
+    let item = state.inventory.find((entry) => norm(entry.name) === norm(name));
+    if (!item) {
+        const heal = clamp(toInt(data.heal) ?? 0, 0, 999);
+        const status = cleanText(data.status, 20).toUpperCase();
+        item = {
+            name, qty: 0, heal,
+            cure: data.cure === true,
+            status: R.PARTY_BUFFS.includes(status) ? status : null,
+            consumable: data.consumable === undefined ? Boolean(heal || data.cure || status) : data.consumable !== false,
+        };
+        state.inventory.push(item);
+    }
+    item.qty += qty;
+    say(events, 'good', `Got ${item.name}${qty > 1 ? ` ×${qty}` : ''}.`);
+}
+
+function doTake(state, data, events) {
+    const item = findItem(state, data.item ?? data.name);
+    if (!item) {
+        say(events, 'warn', `Could not remove "${cleanText(data.item ?? data.name) || '?'}": not in the inventory.`);
+        return;
+    }
+    const qty = clamp(toInt(data.qty ?? data.quantity) ?? 1, 1, 99);
+    const removed = Math.min(qty, item.qty);
+    item.qty -= removed;
+    state.inventory = state.inventory.filter((entry) => entry.qty > 0);
+    say(events, 'info', `Lost ${item.name}${removed > 1 ? ` ×${removed}` : ''}.`);
+}
+
+function doGold(state, data, events) {
+    const amount = toInt(data.amount ?? data.value);
+    if (!amount) return;
+    if (amount < 0 && -amount > state.gold) {
+        say(events, 'warn', `Can't spend ${-amount} ${state.currency}: only ${state.gold} on hand.`);
+        return;
+    }
+    state.gold += amount;
+    say(events, amount > 0 ? 'good' : 'info', `${amount > 0 ? 'Got' : 'Spent'} ${Math.abs(amount)} ${state.currency} (now ${state.gold}).`);
+}
+
+function doHp(state, data, events) {
+    const member = findMember(state, data.target ?? 'PC');
+    const amount = toInt(data.amount ?? data.value);
+    if (!member || !amount) {
+        if (!member) say(events, 'warn', `HP: unknown party member "${cleanText(data.target)}".`);
+        return;
+    }
+    const before = member.hp;
+    member.hp = clamp(member.hp + amount, 0, member.maxHp);
+    if (member.downed && member.hp > 0) member.downed = false;
+    say(events, amount > 0 ? 'good' : 'bad', `${member.name} ${amount > 0 ? 'recovered' : 'took'} ${Math.abs(member.hp - before)} ${amount > 0 ? 'HP' : 'damage'}. HP ${member.hp}/${member.maxHp}.`);
+    if (member.hp === 0) {
+        member.downed = true;
+        say(events, 'bad', `${member.name} is DOWNED.`);
+    }
+}
+
+function doKill(state, data, events) {
+    const enemy = findEnemy(state.combat, data.name ?? data.target, { activeOnly: true });
+    if (enemy) {
+        enemy.hp = 0;
+        enemy.state = 'killed';
+    }
+    say(events, 'bad', `${cleanText(data.name ?? data.target) || 'Someone'} was killed.`);
+    addKills(state, 1, events);
+}
+
+function doJoin(state, data, events) {
+    const name = cleanText(data.name, 40);
+    if (!name || findMember(state, name)?.name === name) return;
+    if (state.party.length > R.MAX_COMPANIONS) {
+        say(events, 'warn', `The party is full (${R.MAX_COMPANIONS} companions); ${name} could not join.`);
+        return;
+    }
+    const pcMax = state.party[0].maxHp;
+    const maxHp = clamp(toInt(data.maxHp ?? data.hp) ?? Math.round(pcMax * 0.9), 8, Math.round(pcMax * 1.5));
+    state.party.push(makeMember(name, maxHp));
+    say(events, 'good', `${name} joined the party (HP ${maxHp}).`);
+}
+
+function doLeave(state, data, events) {
+    const member = findMember(state, data.name);
+    if (!member || member.pc) return;
+    state.party = state.party.filter((m) => m !== member);
+    if (state.combat) state.combat.acted = state.combat.acted.filter((n) => n !== member.name);
+    say(events, 'info', `${member.name} left the party.`);
+}
+
+function doSetup(state, data, events) {
+    const currency = cleanText(data.currency, 20);
+    if (currency) state.currency = currency;
+    const maxHp = toInt(data.maxHp);
+    if (maxHp && !state.combat) {
+        const pc = state.party[0];
+        const lvBonus = R.HP_PER_LV * (getLv(state) - 1);
+        pc.maxHp = clamp(maxHp, 10, 99) + lvBonus;
+        pc.hp = pc.maxHp;
+    }
+    if (currency || maxHp) say(events, 'info', `Setup: ${[currency && `currency ${currency}`, maxHp && `max HP ${state.party[0].maxHp}`].filter(Boolean).join(', ')}.`);
+}
+
+// ---------- manual fixes (from /vohad) ----------
+
+function applyFix(state, fix, rng, events) {
+    const before = events.length;
+    switch (fix?.op) {
+        case 'hp': case 'maxhp': {
+            const value = toInt(fix.value);
+            const target = findMember(state, fix.target ?? 'PC') ?? findEnemy(state.combat, fix.target);
+            if (!target || value === null) break;
+            if (fix.op === 'maxhp') target.maxHp = clamp(value, 1, 9999);
+            target.hp = clamp(fix.op === 'hp' ? value : target.hp, 0, target.maxHp);
+            if (target.downed !== undefined) target.downed = target.hp === 0;
+            say(events, 'fix', `${target.name} HP set to ${target.hp}/${target.maxHp}.`);
+            break;
+        }
+        case 'mercy': {
+            const enemy = findEnemy(state.combat, fix.target);
+            const value = toInt(fix.value);
+            if (!enemy || value === null) break;
+            enemy.mercy = clamp(value, 0, 100);
+            say(events, 'fix', `${enemy.name} MERCY set to ${enemy.mercy}%.`);
+            break;
+        }
+        case 'gold': {
+            const value = toInt(fix.value);
+            if (value === null) break;
+            state.gold = Math.max(0, value);
+            say(events, 'fix', `${state.currency} set to ${state.gold}.`);
+            break;
+        }
+        case 'kills': {
+            const value = toInt(fix.value);
+            if (value === null || value < 0) break;
+            addKills(state, value - state.kills, events);
+            say(events, 'fix', `Kills set to ${state.kills} (LV ${getLv(state)}).`);
+            break;
+        }
+        case 'give': doGive(state, fix, events); break;
+        case 'take': doTake(state, fix, events); break;
+        case 'join': doJoin(state, fix, events); break;
+        case 'leave': doLeave(state, fix, events); break;
+        case 'end': endCombat(state, 'reset', rng, events); break;
+        case 'revive':
+            state.gameOver = false;
+            for (const member of state.party) {
+                member.downed = false;
+                member.hp = Math.max(member.hp, 1);
+            }
+            say(events, 'fix', 'Game over cleared; the party is back on its feet.');
+            break;
+        default: break;
+    }
+    for (let i = before; i < events.length; i++) {
+        if (events[i].kind !== 'fix') events[i] = { kind: 'fix', text: events[i].text };
+    }
+}
+
+// ---------- one message ----------
+
+const HANDLERS = {
+    ENCOUNTER: (s, d, rng, ev) => startOrJoinEncounter(s, d, rng, ev),
+    OPTIONS: (s, d) => setOptions(s, d),
+    FIGHT: (s, d, rng, ev) => doFight(s, d, rng, ev),
+    ACT: (s, d, rng, ev) => doAct(s, d, rng, ev),
+    ITEM: (s, d, rng, ev) => doItem(s, d, ev),
+    SPARE: (s, d, rng, ev) => doSpare(s, d, ev),
+    SKIP: (s, d, rng, ev) => doSkip(s, d, ev),
+    ATTACK: (s, d, rng, ev) => doAttack(s, d, rng, ev),
+    DEFEND: (s, d, rng, ev) => doDefend(s, d, rng, ev),
+    END: (s, d, rng, ev) => doEnd(s, d, rng, ev),
+    STATUS: (s, d, rng, ev) => doStatus(s, d, ev),
+    GIVE: (s, d, rng, ev) => doGive(s, d, ev),
+    TAKE: (s, d, rng, ev) => doTake(s, d, ev),
+    GOLD: (s, d, rng, ev) => doGold(s, d, ev),
+    HP: (s, d, rng, ev) => doHp(s, d, ev),
+    KILL: (s, d, rng, ev) => doKill(s, d, ev),
+    JOIN: (s, d, rng, ev) => doJoin(s, d, ev),
+    LEAVE: (s, d, rng, ev) => doLeave(s, d, ev),
+    SETUP: (s, d, rng, ev) => doSetup(s, d, ev),
+    GAME_OVER: (s) => { s.gameOver = true; s.combat = null; },
+};
+
+/** Things that hold no matter which tags came in. */
+function settle(state, rng, events) {
+    const combat = state.combat;
+    if (combat && !activeEnemies(state).length) endCombat(state, 'victory', rng, events);
+    if (state.combat && !state.party.some((m) => !m.downed)) {
+        if (state.noGameOver) {
+            endCombat(state, 'defeat', rng, events);
+        } else {
+            say(events, 'bad', 'The whole party is DOWNED. GAME OVER.');
+            state.gameOver = true;
+            state.combat = null;
+        }
+    }
+    const pc = state.party[0];
+    if (!state.combat && pc.hp === 0 && !state.gameOver) {
+        if (state.noGameOver) {
+            pc.hp = 1;
+            pc.downed = false;
+            say(events, 'bad', `${pc.name} collapses, but gets back up (1 HP).`);
+        } else {
+            say(events, 'bad', `${pc.name} fell. GAME OVER.`);
+            state.gameOver = true;
+        }
+    }
+    if (state.combat && state.combat.phase === 'player' && !waitingMembers(state).length) {
+        state.combat.phase = 'enemy';
+    }
+}
+
+/**
+ * Applies one chat message to the state (mutates it) and returns what happened.
+ * @param {object} state
+ * @param {{mes?: string, is_user?: boolean, is_system?: boolean, extra?: object}} message
+ * @param {number} index
+ */
+export function applyMessage(state, message, index, tags = null) {
+    const events = [];
+    if (!message) return events;
+    const isAi = !message.is_user && !message.is_system;
+
+    if (isAi) {
+        const found = tags ?? parseTags(message.mes);
+        if (found.length) state.usesEngine = true;
+        state.aftermath = null;
+        found.forEach((tag, n) => {
+            if (!tag.data) {
+                say(events, 'warn', `VOHD_${tag.name} had unreadable JSON and was ignored.`);
+                return;
+            }
+            const rng = makeRng(hashString(`${index}|${n}|${tag.raw}`));
+            if (state.gameOver && tag.name !== 'GAME_OVER') return;
+            HANDLERS[tag.name]?.(state, tag.data, rng, events);
+        });
+        const rng = makeRng(hashString(`${index}|settle|${message.mes ?? ''}`));
+        settle(state, rng, events);
+    }
+
+    const fixes = message.extra?.vohad_fixes;
+    if (Array.isArray(fixes)) {
+        fixes.forEach((fix, n) => applyFix(state, fix, makeRng(hashString(`${index}|fix|${n}`)), events));
+        settle(state, makeRng(hashString(`${index}|fixsettle`)), events);
+    }
+    if (isAi) state.lastEvents = events;
+    return events;
+}
+
+/**
+ * Rebuilds the state from the whole chat.
+ * @param {object[]} chat
+ * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap}} options
+ */
+export function replayChat(chat, options = {}) {
+    const state = createState(options);
+    const events = new Map();
+    const last = Math.min(options.upTo ?? Infinity, (chat?.length ?? 0) - 1);
+    for (let index = 0; index <= last; index++) {
+        const message = chat[index];
+        let tags = null;
+        if (options.tagCache && message && !message.is_user) {
+            const cached = options.tagCache.get(message);
+            if (cached && cached.mes === message.mes) tags = cached.tags;
+            else {
+                tags = parseTags(message.mes);
+                options.tagCache.set(message, { mes: message.mes, tags });
+            }
+        }
+        const happened = applyMessage(state, message, index, tags);
+        if (happened.length) events.set(index, happened);
+    }
+    return { state, events };
+}
