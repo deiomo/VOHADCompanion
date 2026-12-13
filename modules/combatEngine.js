@@ -63,8 +63,10 @@ async function interceptor(_chat, _contextSize, _abort, type) {
     }
     const chat = getContext().chat ?? [];
     const dropLast = (type === 'swipe' || type === 'continue') && chat.length && !chat[chat.length - 1].is_user;
-    const { state } = computeEngine(dropLast ? chat.length - 2 : undefined);
-    setPrompt(buildStatePrompt(state));
+    const upTo = dropLast ? chat.length - 2 : chat.length - 1;
+    const { state } = computeEngine(dropLast ? upTo : undefined);
+    const answering = chat[upTo];
+    setPrompt(buildStatePrompt(state, { playerMessage: answering?.is_user ? answering.mes : '' }));
 }
 
 function sendCommand(text, autoSend) {
