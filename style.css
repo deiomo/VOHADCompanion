@@ -783,3 +783,324 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
         display: none;
     }
 }
+
+/* Combat engine HUD (above the chat box) */
+#vohad-hud {
+    --vohad-orange: #ff9933;
+    --vohad-yellow: #ffe14d;
+    --vohad-pink: #ff7eb6;
+    --vohad-red: #8a2323;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 45vh;
+    max-height: 45dvh;
+    overflow-y: auto;
+    margin: 0 0 4px;
+    padding: 6px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background: var(--SmartThemeBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.9em;
+}
+
+#vohad-hud button {
+    font: inherit;
+    cursor: pointer;
+}
+
+#vohad-hud button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.vohad-hud-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.vohad-hud-summary {
+    flex: 1 1 200px;
+    font-weight: 600;
+    white-space: pre-wrap;
+}
+
+.vohad-hud-toggle {
+    min-height: 32px;
+    padding: 2px 10px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+}
+
+.vohad-hud-details {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+}
+
+.vohad-hud-label {
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    opacity: 0.75;
+    margin-bottom: 2px;
+}
+
+.vohad-muted,
+.vohad-hint {
+    opacity: 0.75;
+    font-size: 0.9em;
+}
+
+.vohad-member-row,
+.vohad-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.vohad-member-row .vohad-name {
+    min-width: 6em;
+}
+
+.vohad-bar {
+    flex: 1 1 60px;
+    min-width: 40px;
+    height: 10px;
+    background: var(--vohad-red);
+}
+
+.vohad-bar-mercy {
+    background: #2a2a2a;
+}
+
+.vohad-bar-fill {
+    height: 100%;
+    background: var(--vohad-yellow);
+}
+
+.vohad-bar-mercy .vohad-bar-fill {
+    background: var(--vohad-pink);
+}
+
+.vohad-num {
+    min-width: 3.5em;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.vohad-status {
+    font-size: 0.85em;
+    color: var(--vohad-pink);
+}
+
+.vohad-battle {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 3px solid #fff;
+    background: #000;
+    color: #fff;
+    font-family: 'VT323', 'Courier New', ui-monospace, monospace;
+    font-size: 1.05em;
+}
+
+.vohad-battle-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.vohad-class {
+    color: var(--vohad-yellow);
+    letter-spacing: 0.08em;
+}
+
+.vohad-round {
+    opacity: 0.8;
+}
+
+.vohad-enemies {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 6px;
+}
+
+.vohad-enemy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 8px;
+    border: 1px solid #555;
+}
+
+.vohad-enemy:not(.vohad-enemy-active) {
+    opacity: 0.5;
+}
+
+.vohad-enemy-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.vohad-enemy-tag {
+    color: var(--vohad-yellow);
+}
+
+.vohad-stat-label {
+    min-width: 4.5em;
+}
+
+.vohad-party-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vohad-party-chip {
+    display: flex;
+    flex: 1 1 150px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 4px 8px;
+    border: 2px solid #444;
+}
+
+.vohad-party-chip.is-turn {
+    border-color: var(--vohad-yellow);
+}
+
+.vohad-party-chip.is-done,
+.vohad-party-chip.is-down {
+    opacity: 0.55;
+}
+
+.vohad-turn {
+    color: var(--vohad-yellow);
+    letter-spacing: 0.08em;
+}
+
+.vohad-menu {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vohad-menu-btn {
+    min-height: 44px;
+    padding: 2px 16px;
+    border: 3px solid var(--vohad-orange);
+    background: #000;
+    color: var(--vohad-orange);
+    font-family: inherit !important;
+    font-size: 1.25em !important;
+    letter-spacing: 0.1em;
+}
+
+.vohad-menu-btn.vohad-menu-small {
+    font-size: 1em !important;
+}
+
+.vohad-menu-btn.is-selected,
+.vohad-menu-btn:hover,
+.vohad-menu-btn:focus-visible {
+    border-color: var(--vohad-yellow);
+    color: var(--vohad-yellow);
+}
+
+.vohad-submenu {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 2px dashed #555;
+}
+
+.vohad-option-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.vohad-option-title {
+    opacity: 0.8;
+}
+
+.vohad-option-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vohad-option {
+    min-height: 40px;
+    padding: 2px 10px;
+    border: 2px solid #fff;
+    background: #000;
+    color: #fff;
+    font-family: inherit !important;
+}
+
+.vohad-option:hover:not(:disabled),
+.vohad-option:focus-visible {
+    background: var(--vohad-yellow);
+    border-color: var(--vohad-yellow);
+    color: #000;
+}
+
+.vohad-incoming-row {
+    color: var(--vohad-pink);
+}
+
+.vohad-gameover {
+    font-family: 'VT323', 'Courier New', ui-monospace, monospace;
+    font-size: 1.6em;
+    letter-spacing: 0.2em;
+    text-align: center;
+}
+
+/* Engine results under messages */
+.vohad-results {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-left: 0;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    font-family: 'VT323', 'Courier New', ui-monospace, monospace;
+    font-size: 1.05em;
+}
+
+.vohad-result-good {
+    color: #ffe14d;
+}
+
+.vohad-result-bad {
+    color: #ff9a9a;
+}
+
+.vohad-result-warn,
+.vohad-result-fix {
+    opacity: 0.8;
+    font-style: italic;
+}
+
+.vohad-state-popup {
+    white-space: pre-wrap;
+    text-align: left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #vohad-hud * {
+        transition: none !important;
+    }
+}

@@ -1,0 +1,124 @@
+// Fixed VOHAD numbers. The AI picks verdicts; these tables turn them into results.
+
+export const BATTLE_CLASSES = [
+    'NORMAL BATTLE',
+    'MINI-BOSS',
+    'BOSS',
+    'CLIMAX BATTLE',
+    'BATTLE OF HOPES AND DREAMS',
+];
+
+export const MAX_COMPANIONS = 3;
+export const KILLS_PER_LV = 3;
+export const HP_PER_LV = 4;
+export const DEFAULT_PC_MAX_HP = 20;
+export const DEFAULT_CURRENCY = 'G';
+
+/** Enemy max HP range at LV 1, scaled up by the party's LV. */
+export const ENEMY_HP = {
+    'NORMAL BATTLE': [10, 20],
+    'MINI-BOSS': [30, 45],
+    'BOSS': [60, 90],
+    'CLIMAX BATTLE': [80, 110],
+    'BATTLE OF HOPES AND DREAMS': [120, 160],
+};
+
+export const ENEMY_SIZE = { weak: 0.6, normal: 1, strong: 1.4, horde: 2 };
+
+/** Share of the target's max HP one enemy attack deals on a full hit. */
+export const ATTACK_POWER = {
+    'NORMAL BATTLE': 0.2,
+    'MINI-BOSS': 0.3,
+    'BOSS': 0.5,
+    'CLIMAX BATTLE': 0.5,
+    'BATTLE OF HOPES AND DREAMS': 0.7,
+};
+
+export const REWARD_MULTIPLIER = {
+    'NORMAL BATTLE': 1,
+    'MINI-BOSS': 2,
+    'BOSS': 3,
+    'CLIMAX BATTLE': 3,
+    'BATTLE OF HOPES AND DREAMS': 3,
+};
+
+export const ITEM_DROP_CHANCE = 30; // on 1d100
+
+/** FIGHT damage is (1d6 + attack) times this. */
+export const FIGHT_VERDICTS = { miss: 0, glancing: 0.5, hit: 1, critical: 1.5 };
+
+/** ACT MERCY gain range for each verdict. */
+export const ACT_VERDICTS = {
+    check: [0, 0],
+    ineffective: [0, 0],
+    minor: [5, 15],
+    meaningful: [20, 40],
+    breakthrough: [50, 100],
+    hostile: [-20, -5],
+};
+
+/** Highest MERCY one ACT can add, by class. null = no cap. */
+export const MERCY_CAPS = {
+    'NORMAL BATTLE': { solo: null, big: null, team: null },
+    'MINI-BOSS': { solo: 25, big: 50, team: 50 },
+    'BOSS': { solo: 10, big: 10, team: 25 },
+    'CLIMAX BATTLE': { solo: 0, big: 0, team: 0 },
+    'BATTLE OF HOPES AND DREAMS': { solo: 10, big: 10, team: 10 },
+};
+
+/** Damage multiplier for each defense verdict. */
+export const DEFENSE_VERDICTS = { full: 1, glancing: 0.5, clean: 0, counter: 0 };
+
+export const PARTY_BUFFS = ['INSPIRED', 'BRACED', 'FOCUSED'];
+export const PARTY_DEBUFFS = ['BOUND', 'RATTLED', 'BURNING', 'POISONED', 'EXHAUSTED'];
+export const ENEMY_STATUSES = ['OFF-BALANCE', 'DISTRACTED', 'FEAR', 'FLUSTERED', 'CHARMED', 'TIRED', 'ENRAGED', 'CONFUSED', 'BOUND', 'GUARDED', 'BURNING', 'POISONED'];
+export const TICK_STATUSES = ['BURNING', 'POISONED'];
+export const TICK_DAMAGE = [2, 4];
+export const MAX_STATUS_TURNS = 3;
+
+export function lvForKills(kills) {
+    return 1 + Math.floor(Math.max(0, kills) / KILLS_PER_LV);
+}
+
+export function fightPower(lv) {
+    return 3 + 2 * (lv - 1);
+}
+
+export function lvAtmosphere(lv) {
+    if (lv >= 20) return 'Genocide';
+    if (lv >= 13) return 'Desolation';
+    if (lv >= 9) return 'Dread';
+    if (lv >= 5) return 'Tainted';
+    if (lv >= 2) return 'Unease';
+    return 'Hopes & Dreams';
+}
+
+/** Reads loose AI wording into one key of a verdict table. */
+export function normalizeVerdict(value, table, fallback) {
+    const key = String(value ?? '').toLowerCase().replace(/[^a-z]/g, '');
+    if (key in table) return key;
+    const aliases = {
+        partial: 'glancing', graze: 'glancing', weak: 'glancing',
+        crit: 'critical', strong: 'critical',
+        fullhit: 'full', hitfull: 'full', direct: 'full',
+        cleanavoid: 'clean', avoid: 'clean', negate: 'clean', dodged: 'clean', blocked: 'clean',
+        creativecounter: 'counter', creative: 'counter',
+        none: 'ineffective', noeffect: 'ineffective', zero: 'ineffective',
+        small: 'minor', positive: 'minor', minorpositive: 'minor',
+        good: 'meaningful', major: 'meaningful',
+        huge: 'breakthrough',
+        negative: 'hostile', bad: 'hostile',
+    };
+    const alias = aliases[key];
+    return alias && alias in table ? alias : fallback;
+}
+
+export function normalizeClass(value) {
+    const text = String(value ?? '').toUpperCase().replace(/\s+/g, ' ').trim();
+    if (BATTLE_CLASSES.includes(text)) return text;
+    if (/HOPE/.test(text)) return 'BATTLE OF HOPES AND DREAMS';
+    if (/CLIMAX/.test(text)) return 'CLIMAX BATTLE';
+    if (/MINI/.test(text)) return 'MINI-BOSS';
+    if (/BOSS/.test(text)) return 'BOSS';
+    return 'NORMAL BATTLE';
+}

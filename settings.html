@@ -113,6 +113,39 @@
                 <input id="vohad_fx_result" type="checkbox" />
                 <span>Victory / Game Over Effects</span>
             </label>
+
+            <hr />
+            <h4>Combat Engine</h4>
+            <p class="vohad-sublabel">Tracks HP, MERCY, items, kills, LV and party turns in code instead of the AI. Use it with the <b>VOHAD Engine</b> preset; the classic preset does not write engine tags.</p>
+            <label class="checkbox_label">
+                <input id="vohad_engine_enabled" type="checkbox" />
+                <span>Enable combat engine</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_engine_send" type="checkbox" />
+                <span>Send battle commands as soon as a button is clicked</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_engine_nogameover" type="checkbox" />
+                <span>No game over on party wipe (the fight ends in DEFEAT instead)</span>
+            </label>
+            <label class="checkbox_label">
+                <input id="vohad_engine_results" type="checkbox" />
+                <span>Show engine results under messages</span>
+            </label>
+            <div class="vohad-field-row">
+                <label for="vohad_engine_maxhp">Starting max HP</label>
+                <input id="vohad_engine_maxhp" type="number" min="1" max="999" class="text_pole" />
+            </div>
+            <div class="vohad-field-row">
+                <label for="vohad_engine_currency">Currency name</label>
+                <input id="vohad_engine_currency" type="text" class="text_pole" placeholder="G" />
+            </div>
+            <div class="vohad-field-row">
+                <label for="vohad_engine_depth">State injection depth (0 = right before the reply)</label>
+                <input id="vohad_engine_depth" type="number" min="0" max="4" class="text_pole" />
+            </div>
+            <p class="vohad-sublabel">Fix mistakes with <code>/vohad</code>, for example <code>/vohad hp Rowan 20</code>, <code>/vohad give Fizzy Plum x2 heal 8</code>, <code>/vohad state</code>.</p>
         </div>
     </div>
 </div>

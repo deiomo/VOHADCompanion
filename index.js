@@ -4,6 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
+import { ENGINE_DEFAULTS, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
 
 const EXTENSION_NAME = 'vohad-companion';
 
@@ -49,6 +50,7 @@ const DEFAULT_SETTINGS = {
         ambientOverlays: true,
         resultEffects: true,
     },
+    engine: { ...ENGINE_DEFAULTS },
 };
 
 const IDLE_STATE = {
@@ -127,12 +129,17 @@ async function applyState(nextState, prevState = currentState) {
     await updateProfileForState(nextState, settings);
 }
 
+/** The engine's state when it is running this chat, else the preset's combat markers. */
+function readCombatState() {
+    return refreshEngine() ?? parseCombatStateFromChat();
+}
+
 function evaluateState() {
-    return applyState(parseCombatStateFromChat());
+    return applyState(readCombatState());
 }
 
 function restoreState() {
-    const state = parseCombatStateFromChat();
+    const state = readCombatState();
     // Revisiting chat history restores the ongoing effects without replaying cues.
     return applyState(state, state);
 }
@@ -143,7 +150,12 @@ async function handleChatChanged() {
     await restoreState();
 }
 
-function stopBattle() {
+async function stopBattle() {
+    try {
+        await resetEngineBattle();
+    } catch (error) {
+        console.error('[VOHAD Companion] Could not reset the engine battle.', error);
+    }
     const { chat } = getContext();
     for (const message of chat ?? []) {
         if (message) stoppedMessages.add(message);
@@ -302,10 +314,20 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_fx_shake', () => settings.visualFx.defenseShake, (v) => { settings.visualFx.defenseShake = v; });
     bindCheckbox('#vohad_fx_ambient', () => settings.visualFx.ambientOverlays, (v) => { settings.visualFx.ambientOverlays = v; }, evaluateState);
     bindCheckbox('#vohad_fx_result', () => settings.visualFx.resultEffects, (v) => { settings.visualFx.resultEffects = v; });
+
+    // Combat engine
+    bindCheckbox('#vohad_engine_enabled', () => settings.engine.enabled, (v) => { settings.engine.enabled = v; }, handleChatChanged);
+    bindCheckbox('#vohad_engine_send', () => settings.engine.sendOnClick, (v) => { settings.engine.sendOnClick = v; });
+    bindCheckbox('#vohad_engine_nogameover', () => settings.engine.noGameOver, (v) => { settings.engine.noGameOver = v; }, evaluateState);
+    bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
+    bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
+    bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
+    bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
 }
 
 async function init() {
     getSettings();
+    initEngine(getSettings);
     addStopBattleButton();
 
     try {
@@ -326,6 +348,12 @@ async function init() {
     eventSource.on(event_types.MESSAGE_SWIPED, evaluateState);
     eventSource.on(event_types.MESSAGE_DELETED, restoreState);
     eventSource.on(event_types.CHAT_CHANGED, handleChatChanged);
+    eventSource.on(event_types.MESSAGE_EDITED, evaluateState);
+    eventSource.on(event_types.MESSAGE_SWIPE_DELETED, evaluateState);
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, evaluateState);
+    eventSource.on(event_types.USER_MESSAGE_RENDERED, redrawEngine);
+    eventSource.on(event_types.MESSAGE_UPDATED, redrawEngine);
+    eventSource.on(event_types.MORE_MESSAGES_LOADED, redrawEngine);
 
     resetProfileState();
     console.log('[VOHAD Companion] Loaded.');
