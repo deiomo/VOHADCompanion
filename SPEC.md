@@ -24,4 +24,4 @@ When the Combat Engine is on and the chat contains engine tags, the phase comes 
    - `engine/rules.js` holds the numbers: enemy HP by class, attack power, FIGHT/ACT/defense verdict tables, MERCY caps, rewards, LV.
    - `engine/prompt.js` builds the `[VOHAD ENGINE]` block, injected at depth 0 (configurable) as a system message by the manifest's `generate_interceptor`. Swipes and continues leave out the message being replaced.
    - `engineHud.js` draws the HUD above `#send_form` and the result lines under each message, using DOM calls and `textContent` only.
-   - Tags (`<!-- VOHD_NAME {json} -->`, several per comment allowed, or a bare `VOHD_NAME {json}` line): ENCOUNTER, OPTIONS, FIGHT, ACT, ITEM, SPARE, SKIP, ATTACK, DEFEND, END, STATUS, GIVE, TAKE, GOLD, HP, KILL, JOIN, LEAVE, SETUP, plus `<!-- game_over -->`.
+   - Tags (`<!-- VOHD_NAME {json} -->`, several per comment allowed, or a bare `VOHD_NAME {json}` line): ENCOUNTER, OPTIONS, FIGHT, ACT, ITEM, SPARE, SKIP, ATTACK, DEFEND, END, STATUS, GIVE, TAKE, GOLD, HP, KILL, JOIN, LEAVE, SETUP, ENV (the arena: objects, bystanders, factors; also accepted as `env` inside ENCOUNTER), plus `<!-- game_over -->`.

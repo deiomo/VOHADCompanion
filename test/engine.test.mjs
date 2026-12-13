@@ -240,3 +240,34 @@ test('no-game-over option turns a wipe into a defeat', () => {
     assert.equal(soft.party[0].hp, 1);
     assert.match(buildStatePrompt(soft), /DEFEAT/);
 });
+
+test('arena (ENV) is set with the encounter, updated per list, and shown to the AI', () => {
+    const start = ai(tag('ENCOUNTER', {
+        enemies: [{ name: 'Bug', hp: 30 }],
+        env: { objects: ['Loose crate', 'Rope'], bystanders: ['None'], factors: ['Dim light'] },
+    }));
+    let { state } = play([start]);
+    assert.deepEqual(state.combat.env, { objects: ['Loose crate', 'Rope'], bystanders: [], factors: ['Dim light'] });
+    let prompt = buildStatePrompt(state);
+    assert.match(prompt, /Arena: Objects: Loose crate, Rope \| Bystanders: none \| Factors: Dim light/);
+
+    ({ state } = play([start, user('FIGHT'), ai(`${tag('FIGHT', { actor: 'Rowan', target: 'Bug', verdict: 'miss' })}${tag('ATTACK', { attacker: 'Bug', target: 'Rowan' })}${tag('ENV', { objects: ['Broken crate'] })}`)]));
+    assert.equal(state.combat.phase, 'defense');
+    assert.deepEqual(state.combat.env.objects, ['Broken crate']);
+    assert.deepEqual(state.combat.env.factors, ['Dim light'], 'lists not given are kept');
+    prompt = buildStatePrompt(state);
+    assert.match(prompt, /Broken crate/);
+});
+
+test('the AI is asked for the arena when the fight has none and on every enemy turn', () => {
+    const start = ai(tag('ENCOUNTER', { enemies: [{ name: 'Bug', hp: 30 }] }));
+    let { state } = play([start, ai(tag('JOIN', { name: 'Ari', hp: 15 }))]);
+    assert.match(buildStatePrompt(state), /Arena: not described yet/);
+    assert.match(buildStatePrompt(state), /VOHD_ENV/);
+    ({ state } = play([start, ai(tag('ENV', { objects: [] })), ai(tag('JOIN', { name: 'Ari', hp: 15 }))]));
+    assert.doesNotMatch(buildStatePrompt(state), /YOUR JOB.*VOHD_ENV/s, 'not asked again mid-round once described');
+    ({ state } = play([start, ai(tag('ENV', { objects: [] })), ai(tag('FIGHT', { actor: 'Rowan', target: 'Bug', verdict: 'miss' }))]));
+    assert.equal(state.combat.phase, 'enemy');
+    assert.match(buildStatePrompt(state), /YOUR JOB.*VOHD_ENV/s);
+    assert.equal(play([ai(tag('ENV', { objects: ['x'] }))]).state.combat, null, 'ignored outside combat');
+});

@@ -24,13 +24,21 @@ function itemLine(item) {
     return `${item.name} x${item.qty}${effects ? ` (${effects})` : ''}`;
 }
 
+function envLine(env) {
+    if (!env) return 'Arena: not described yet';
+    const part = (label, list) => `${label}: ${list.length ? list.join(', ') : 'none'}`;
+    return `Arena: ${part('Objects', env.objects)} | ${part('Bystanders', env.bystanders)} | ${part('Factors', env.factors)}`;
+}
+
+const ENV_ASK = 'Also write VOHD_ENV {"objects":[...],"bystanders":[...],"factors":[...]} with the arena as it is now (1–3 short entries each; [] for none).';
+
 function jobText(state) {
     const combat = state.combat;
     if (state.gameOver) {
         return 'The game is over. Do not start new encounters or award anything.';
     }
     if (!combat) {
-        const lines = ['Outside combat. Narrate normally. Report any change to HP, items, currency, kills or the party with VOHD tags. Start a fight with VOHD_ENCOUNTER.'];
+        const lines = ['Outside combat. Narrate normally. Report any change to HP, items, currency, kills or the party with VOHD tags. Start a fight with VOHD_ENCOUNTER, then VOHD_ENV for the arena.'];
         const after = state.aftermath;
         if (after) {
             const label = { victory: 'VICTORY', escape: 'ESCAPE', truce: 'TRUCE', defeat: 'DEFEAT (the party was overwhelmed; no game over)' }[after.outcome] ?? after.outcome;
@@ -48,18 +56,19 @@ function jobText(state) {
             'Narrate the attempt but never state damage, HP or MERCY numbers, or whether a foe falls: the engine announces results.',
         ];
         if (isLast) {
-            lines.push('This is the last party turn this round: if any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.');
+            lines.push('This is the last party turn this round: if any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.', ENV_ASK);
         } else {
             lines.push(`Then stop. ${waiting[1].name} acts next: end with VOHD_OPTIONS of ACT ideas for ${waiting[1].name}.`);
+            if (!combat.env) lines.push(ENV_ASK);
         }
         return lines.join(' ');
     }
     if (combat.phase === 'enemy') {
-        return 'Every party member has acted. Describe each active enemy\'s incoming attack (target and how it moves) and write one VOHD_ATTACK per attacking enemy. Do not resolve the attacks yet.';
+        return `Every party member has acted. Describe each active enemy's incoming attack (target and how it moves) and write one VOHD_ATTACK per attacking enemy. Do not resolve the attacks yet. ${ENV_ASK}`;
     }
     const incoming = combat.attacks.map((attack) => `${attack.attacker}'s ${attack.name} → ${attack.hits.map((hit) => hit.name).join(', ')}`).join('; ');
     const first = state.party.find((member) => !member.downed)?.name ?? 'the party';
-    return `DEFENSE: incoming ${incoming}. Judge how well the player's defense answers each attack and write one VOHD_DEFEND with a verdict (full, glancing, clean or counter) for every target. Do not state damage numbers. Then begin the next round: ${first} acts first; end with VOHD_OPTIONS.`;
+    return `DEFENSE: incoming ${incoming}. Judge how well the player's defense answers each attack and write one VOHD_DEFEND with a verdict (full, glancing, clean or counter) for every target. Do not state damage numbers. Then begin the next round: ${first} acts first; end with VOHD_OPTIONS, and with VOHD_ENV if the arena changed.`;
 }
 
 /** The engine block sent to the AI before each reply. */
@@ -77,6 +86,7 @@ export function buildStatePrompt(state) {
         const phase = { player: 'PLAYER PHASE', enemy: 'ENEMY TURN', defense: 'DEFENSE PHASE' }[combat.phase];
         lines.push(`Combat: ${combat.cls} | Round ${combat.round} | ${phase}`);
         lines.push(`Enemies: ${combat.enemies.map((enemy) => enemyLine(enemy, combat.cls)).join('; ')}`);
+        lines.push(envLine(combat.env));
         if (combat.phase === 'player') {
             const done = state.party.filter((m) => combat.acted.includes(m.name)).map((m) => m.name);
             const order = waitingMembers(state).map((m) => m.name);
