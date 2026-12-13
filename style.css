@@ -1062,6 +1062,28 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     color: var(--vohad-pink);
 }
 
+/* Arena (ENV) panel */
+.vohad-env {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vohad-menu-box > .vohad-env {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 2px dashed #555;
+}
+
+.vohad-env .vohad-option-title {
+    color: #8df3c7;
+    opacity: 1;
+}
+
+.vohad-env-option {
+    border-color: #8df3c7;
+}
+
 .vohad-gameover {
     font-family: 'VT323', 'Courier New', ui-monospace, monospace;
     font-size: 1.6em;

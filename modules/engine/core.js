@@ -5,7 +5,7 @@ import * as R from './rules.js';
 
 export const TAG_NAMES = [
     'ENCOUNTER', 'OPTIONS', 'FIGHT', 'ACT', 'ITEM', 'SPARE', 'SKIP', 'ATTACK', 'DEFEND', 'END',
-    'STATUS', 'GIVE', 'TAKE', 'GOLD', 'HP', 'KILL', 'JOIN', 'LEAVE', 'SETUP',
+    'STATUS', 'GIVE', 'TAKE', 'GOLD', 'HP', 'KILL', 'JOIN', 'LEAVE', 'SETUP', 'ENV',
 ];
 
 const COMMENT_TAG = /<!--\s*VOHD_[A-Z_]+\b[\s\S]*?-->/g;
@@ -242,7 +242,7 @@ function startOrJoinEncounter(state, data, rng, events) {
             return;
         }
         if (cls === 'BATTLE OF HOPES AND DREAMS') state.hopesUsed = true;
-        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, fresh: [] };
+        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, env: null, fresh: [] };
         state.aftermath = null;
         say(events, 'info', `${cls} begins!`);
     } else if (data.class || data.cls) {
@@ -256,6 +256,7 @@ function startOrJoinEncounter(state, data, rng, events) {
         state.combat.enemies.push({ name, hp: maxHp, maxHp, mercy: 0, statuses: {}, state: 'active' });
         say(events, 'info', `${name} appears (HP ${maxHp}).`);
     }
+    if (data.env && typeof data.env === 'object' && !Array.isArray(data.env)) setEnv(state, data.env);
 }
 
 function setOptions(state, data) {
@@ -277,6 +278,23 @@ function setOptions(state, data) {
     })).filter((row) => row.members.length >= 2 && row.act).slice(0, 4);
     const env = (Array.isArray(data.env) ? data.env : []).map((e) => cleanText(e, 60)).filter(Boolean).slice(0, 4);
     state.combat.options = { act, team, env };
+}
+
+/** The arena: usable props, bystanders and conditions. Each list replaces the old one when given. */
+function setEnv(state, data) {
+    if (!state.combat) return;
+    const list = (value) => (Array.isArray(value) ? value : value ? [value] : [])
+        .map((entry) => cleanText(entry, 80)).filter((entry) => entry && !/^none$/i.test(entry)).slice(0, 6);
+    const old = state.combat.env ?? { objects: [], bystanders: [], factors: [] };
+    const pick = (...keys) => {
+        const key = keys.find((k) => k in data);
+        return key === undefined ? null : list(data[key]);
+    };
+    state.combat.env = {
+        objects: pick('objects', 'props', 'items') ?? old.objects,
+        bystanders: pick('bystanders', 'npcs') ?? old.bystanders,
+        factors: pick('factors', 'conditions', 'hazards') ?? old.factors,
+    };
 }
 
 /** Who is acting: the named member if valid, else whoever is up next. */
@@ -862,6 +880,7 @@ function applyFix(state, fix, rng, events) {
 const HANDLERS = {
     ENCOUNTER: (s, d, rng, ev) => startOrJoinEncounter(s, d, rng, ev),
     OPTIONS: (s, d) => setOptions(s, d),
+    ENV: (s, d) => setEnv(s, d),
     FIGHT: (s, d, rng, ev) => doFight(s, d, rng, ev),
     ACT: (s, d, rng, ev) => doAct(s, d, rng, ev),
     ITEM: (s, d, rng, ev) => doItem(s, d, ev),

@@ -34,7 +34,8 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
 
 **How a turn works**
-- A battle HUD sits above the chat box: enemies with HP and MERCY bars, your party with whose turn it is, and FIGHT / ACT / ITEM / MERCY / SKIP buttons. Clicking an option sends the command; **Other…** lets you type your own ACT. Typing any action yourself still works.
+- A battle HUD sits above the chat box: enemies with HP and MERCY bars, your party with whose turn it is, and FIGHT / ACT / ITEM / MERCY / ENV / SKIP buttons. Clicking an option sends the command; **Other…** lets you type your own ACT. Typing any action yourself still works.
+- **ENV** shows the arena in both the player phase and the defense phase: usable objects, bystanders and factors (terrain, cover, lighting, hazards). Clicking one starts a message such as `ENV (Awning pole): ` for you to finish. The AI keeps the arena up to date with `VOHD_ENV`.
 - Party members act one at a time (PC first, then companions). After the last one, the enemies attack; describe your defense and send.
 - Before every reply the AI receives a short engine block with the true state and exactly what to do this reply. It ends its reply with small hidden tags (`<!-- VOHD_ACT {...} -->`), and the engine rolls the dice and applies the results.
 - The results appear under each AI message (damage, MERCY gains, items, LV ups, rewards). Engine notes in italics point out tags the engine had to ignore.
