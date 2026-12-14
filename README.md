@@ -6,7 +6,8 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 - **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss / Climax / Hopes & Dreams fights).
 - **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, and Game Over cues and a floating volume/mute pill.
 - **Cosmetic Visual FX:** Choose Undertale (default) or Starfall for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
-- **Combat Engine (new, optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Engine** preset.
+- **Combat Engine (new, optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
+- **World Trackers (new, optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
 ## Installation in SillyTavern
 1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
@@ -28,7 +29,7 @@ If your browser blocks autoplay, tap **Play Battle Music** in the floating audio
 The combat engine moves VOHAD's game rules out of the AI and into the extension. The AI still writes the story and judges how well your actions and defenses work; the engine does all the numbers, so HP, MERCY and items can't drift.
 
 **Setup**
-1. Import the **VOHAD v4 Engine - needs VOHAD Companion** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The classic preset does not write engine tags.
+1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The classic preset does not write engine tags.
 2. Open **Extensions → VOHAD Companion → Combat Engine** and tick **Enable combat engine**.
 3. Optional: set the starting max HP and currency name, and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
@@ -58,3 +59,24 @@ Use `/vohad` in the chat box. Fixes are saved on the latest message.
 **Stop / Reset Battle** in the wand menu also ends the engine's battle.
 
 **Developing:** the rules live in `modules/engine/` with no SillyTavern imports. Run the tests with `npm test` (Node 20+).
+
+## World Trackers
+
+Cheaper models often forget the hidden scene, A-Life, NPC, location and news sheets, or write them slightly wrong so the display regexes can't read them. World Trackers take that job away from the story model.
+
+**Setup**
+1. Open **Extensions → VOHAD Companion → World Trackers** and tick **Enable world trackers**.
+2. Choose **Update every N story replies**: 1 updates after every reply, 3 after every third, and 0 only when you press **↻**.
+3. Optional: pick a **Tracker connection profile** to run the tracker on a cheaper or faster model without switching your chat model. "Same as the chat" uses your current connection.
+4. In the **Fancy** preset, turn off **Scene Sheet**, **A-Life World Tracker** and **NPC, Location & News Sheets**, and turn on **🛰️ World Trackers by VOHAD Companion**.
+
+**How it works**
+- After a story reply, the extension sends the last few messages and the current trackers to the tracker model, which answers with a small JSON update. The update is saved on that message, so swipes, edits and deleted messages roll the trackers back correctly, and each swipe keeps its own.
+- A scene bar above the chat box shows the location, region, date, time, weather and Safe/Dangerous zone. **World ▸** opens the nearby NPCs, tasks, GM notes (folded, as they may spoil things) and world activity. **Codex** lists every NPC, location and news item with search.
+- Before each story reply, the story model gets a short `[VOHAD WORLD]` block with the scene, world activity and the sheets of NPCs who are present. If an update is still running when you send, the reply waits for it (up to 2 minutes; this can be turned off).
+- Updates pause during battles and the bar hides while the battle HUD is up.
+- Sheets the story model still writes (older chats, or a model that writes them anyway) are read too, leniently: `-` bullets, missing lines and reordered fields are fine.
+- `/vohad-world update`, `/vohad-world codex` and `/vohad-world state` work from the chat box or Quick Replies.
+
+**Cost:** one extra call per update. It reads the tracker instructions, the current trackers and the last 6 messages (adjustable), roughly 2–4k tokens, and writes up to 1500 tokens.
+

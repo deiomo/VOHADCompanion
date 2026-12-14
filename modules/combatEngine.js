@@ -56,7 +56,7 @@ function setPrompt(text) {
  * Runs before every generation: the AI sees the state as of the messages it is answering.
  * Registered as the manifest's generate_interceptor.
  */
-async function interceptor(_chat, _contextSize, _abort, type) {
+export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     if (!isOn()) {
         setPrompt('');
         return;
@@ -93,7 +93,9 @@ function draw() {
         collapsed: settings.hudCollapsed,
         send: sendCommand,
         onToggle: () => {
-            settings.hudCollapsed = !settings.hudCollapsed;
+            // Read the settings again: SillyTavern may have replaced the object since this draw.
+            const current = engineSettings();
+            current.hudCollapsed = !current.hudCollapsed;
             saveSettingsDebounced();
             draw();
         },
@@ -237,7 +239,7 @@ function escapeHtml(text) {
 
 export function initEngine(getSettings) {
     getSettingsRef = getSettings;
-    globalThis.vohadEngineInterceptor = interceptor;
+    globalThis.vohadEngineInterceptor = engineInterceptor;
     try {
         registerCommand();
     } catch (error) {

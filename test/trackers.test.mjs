@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, replayWorld, storyText } from '../modules/trackers/core.js';
+import { buildTrackerRequest, buildWorldPrompt } from '../modules/trackers/prompt.js';
+
+const ai = (mes, extra) => ({ mes, is_user: false, extra });
+const user = (mes) => ({ mes, is_user: true });
+
+test('reads the preset sheets exactly as written', () => {
+    const text = [
+        'Story.',
+        '<!--',
+        '**scene**:',
+        '* region: Mossy Vale',
+        '* location: Market Lane',
+        '* date: Day 1, Monday',
+        '* time: Morning',
+        '* weather: Drizzle',
+        '* npcs: Jimble, Mossie',
+        '* tasks: Find the hall pass',
+        '* ooc: Set up the rock guard',
+        '* zone: Dangerous',
+        '-->',
+        '<!--',
+        '**npc**:',
+        '* name: Jimble Pebblesworth',
+        '* nickname: Jimble',
+        '* colour: #7E8C54',
+        '* psychology: Rule-obsessed',
+        '* location:',
+        '-->',
+    ].join('\n');
+    const update = parseSheets(text);
+    assert.deepEqual(update.scene.npcs, ['Jimble', 'Mossie']);
+    assert.equal(update.scene.zone, 'Dangerous');
+    assert.equal(update.npcs.length, 1);
+    assert.equal(update.npcs[0].colour, '#7E8C54');
+    assert.equal(update.locations.length, 0, 'a blank "* location:" line is not a new sheet');
+});
+
+test('forgives sloppy sheets: dashes, missing lines, wrapped values, renamed fields', () => {
+    const text = [
+        '<!-- **Scene:**',
+        '- Location: The Bakery',
+        '- Time: evening',
+        '- NPCs present: Bram; Pip',
+        '- Zone: safe (home)',
+        '**a-life**:',
+        '- online: Bram — bakery — kneading',
+        '  Pip — bakery — sweeping',
+        '- factions: none',
+        '-->',
+    ].join('\n');
+    const update = parseSheets(text);
+    assert.equal(update.scene.location, 'The Bakery');
+    assert.deepEqual(update.scene.npcs, ['Bram', 'Pip']);
+    assert.equal(update.scene.zone, 'Safe');
+    assert.deepEqual(update.alife.online, ['Bram — bakery — kneading', 'Pip — bakery — sweeping']);
+    assert.deepEqual(update.alife.factions, []);
+    assert.equal(parseSheets('<!-- VOHD_GOLD {"amount":5} -->'), null);
+});
+
+test('reads tracker JSON with code fences, thinking and trailing commas', () => {
+    const reply = '<think>hmm</think>Sure!\n```json\n{"scene":{"location":"Inn","npcs":["Ada"],},"npcs":[{"name":"Ada","colour":"teal"}],"news":[],}\n```';
+    const update = parseTrackerReply(reply);
+    assert.equal(update.scene.location, 'Inn');
+    assert.equal(update.npcs[0].name, 'Ada');
+    assert.equal(update.npcs[0].colour, undefined, 'invalid colours are dropped');
+    assert.equal(parseTrackerReply('no json here'), null);
+    assert.equal(parseTrackerReply('{"scene":null,"npcs":[]}'), null, 'an empty update is nothing');
+});
+
+test('updates merge: scene fields replace, NPCs merge by name or nickname, news appends', () => {
+    const world = createWorld();
+    applyUpdate(world, parseTrackerReply('{"scene":{"location":"Inn","time":"Night","npcs":["Ada"]},"npcs":[{"name":"Ada Vell","nickname":"Ada","traits":"kind"}],"news":[{"name":"Fire","type":"Fact"}]}'));
+    applyUpdate(world, parseTrackerReply('{"scene":{"time":"Morning"},"npcs":[{"name":"Ada","traits":"wary"}],"news":[{"name":"Flood","type":"Rumour"}]}'));
+    assert.equal(world.scene.location, 'Inn');
+    assert.equal(world.scene.time, 'Morning');
+    assert.equal(world.npcs.length, 1);
+    assert.equal(world.npcs[0].name, 'Ada', 'the latest name wins');
+    assert.equal(world.npcs[0].traits, 'wary');
+    assert.deepEqual(world.news.map((n) => n.name), ['Fire', 'Flood']);
+});
+
+test('replay uses saved updates only while the message text matches, and counts replies since', () => {
+    const reply = ai('We reach the inn.');
+    reply.extra = { vohad_world: makeStored(reply, parseTrackerReply('{"scene":{"location":"Inn"}}')) };
+    const chat = [ai('Hello.'), user('go'), reply, user('sleep'), ai('Morning comes.'), user('x'), ai('More.')];
+    let result = replayWorld(chat);
+    assert.equal(result.world.scene.location, 'Inn');
+    assert.equal(result.lastTracked, 2);
+    assert.equal(result.repliesSince, 2);
+    assert.equal(replayWorld(chat, { skipStoredAt: 2 }).world.scene, null);
+
+    reply.mes = 'We reach the castle instead.';
+    result = replayWorld(chat);
+    assert.equal(result.world.scene, null, 'an edited or swiped message drops its old update');
+    assert.equal(result.repliesSince, 4);
+});
+
+test('story text for the tracker hides sheets, tags and HTML', () => {
+    assert.equal(storyText('Hi <!-- **scene**: x --> <b>there</b><style>p{}</style>'), 'Hi  there');
+    assert.match(storyText('a'.repeat(3000), 100), /^…a{100}$/);
+});
+
+test('prompts: the tracker request lists what is known, the world block is short and useful', () => {
+    const world = createWorld();
+    applyUpdate(world, parseTrackerReply(JSON.stringify({
+        scene: { region: 'Vale', location: 'Inn', date: 'Day 2', time: 'Night', zone: 'Safe', npcs: ['Ada'], tasks: ['Rest'] },
+        alife: { offline: ['Bram — mill — repairs'] },
+        npcs: [{ name: 'Ada', psychology: 'anxious host' }, { name: 'Bram', traits: 'gruff' }],
+        locations: [{ name: 'Inn', atmosphere: 'warm and creaky' }],
+        news: [{ name: 'Mill fire', type: 'Rumour', event: 'Smoke over the mill' }],
+    })));
+    const [system, request] = buildTrackerRequest(world, [{ name: 'GM', text: 'Ada pours tea.' }]);
+    assert.match(system.content, /ONE JSON object/);
+    assert.match(request.content, /Known NPCs: Ada; Bram/);
+    assert.match(request.content, /GM: Ada pours tea\./);
+
+    const block = buildWorldPrompt(world);
+    assert.match(block, /^\[VOHAD WORLD:/);
+    assert.match(block, /Scene: Vale › Inn \| Day 2 \| Night \| Zone: Safe/);
+    assert.match(block, /NPCs present:\n- Ada: anxious host/);
+    assert.match(block, /Other known NPCs: Bram/);
+    assert.match(block, /This place: warm and creaky/);
+    assert.match(block, /\[Rumour\] Mill fire/);
+    assert.equal(buildWorldPrompt(createWorld()), '');
+});

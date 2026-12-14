@@ -1,0 +1,264 @@
+// World trackers: after story replies, a separate AI call updates the scene, A-Life, NPCs,
+// locations and news. Updates are saved on the message they describe, so swipes, edits and
+// deletes stay correct, and a short world block is sent to the story AI before each reply.
+
+import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
+import { getContext } from '../../../../extensions.js';
+import { makeStored, parseTrackerReply, replayWorld, storedUpdate, storyText } from './trackers/core.js';
+import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
+import { openCodex, removeWorldBar, renderWorldBar } from './worldUi.js';
+import { getConnectionProfiles } from './profileSwitcher.js';
+
+const PROMPT_KEY = 'vohad_world_state';
+const MAX_WAIT_MS = 120000;
+
+export const WORLD_DEFAULTS = {
+    enabled: false,
+    frequency: 1,
+    profile: '',
+    contextMessages: 6,
+    maxTokens: 1500,
+    injectPrompt: true,
+    depth: 1,
+    readSheets: true,
+    waitForUpdate: true,
+    showBar: true,
+    barOpen: false,
+};
+
+let getSettingsRef = () => ({ world: WORLD_DEFAULTS });
+let isInCombat = () => false;
+let pending = null;
+let status = { kind: 'idle', text: '' };
+let latest = null;
+let drawTimer = null;
+const sheetCache = new WeakMap();
+
+function worldSettings() {
+    return getSettingsRef().world ?? WORLD_DEFAULTS;
+}
+
+function isOn() {
+    const settings = getSettingsRef();
+    return Boolean(settings.enabled && settings.world?.enabled);
+}
+
+function compute(upTo, skipStoredAt) {
+    return replayWorld(getContext().chat ?? [], {
+        upTo,
+        skipStoredAt,
+        readSheets: worldSettings().readSheets !== false,
+        sheetCache,
+    });
+}
+
+function setPrompt(text) {
+    const depth = Math.max(0, Math.min(10, Number(worldSettings().depth) || 0));
+    getContext().setExtensionPrompt(PROMPT_KEY, text, extension_prompt_types.IN_CHAT, depth, false, extension_prompt_roles.SYSTEM);
+}
+
+function setStatus(kind, text = '') {
+    status = { kind, text };
+    scheduleDraw();
+}
+
+function nextUpdateText(repliesSince) {
+    const frequency = Math.max(0, Number(worldSettings().frequency) || 0);
+    if (frequency === 0) return 'Manual updates';
+    const left = frequency - repliesSince;
+    return left > 1 ? `Next update in ${left} replies` : 'Updates after the next reply';
+}
+
+function draw() {
+    const settings = worldSettings();
+    if (!isOn()) {
+        removeWorldBar();
+        return;
+    }
+    const idleText = latest ? nextUpdateText(latest.repliesSince) : '';
+    renderWorldBar(latest?.world, {
+        show: settings.showBar !== false,
+        inCombat: isInCombat(),
+        status: status.kind === 'idle' ? { kind: 'idle', text: idleText } : status,
+        open: Boolean(settings.barOpen),
+        onToggle: () => {
+            // Read the settings again: SillyTavern may have replaced the object since this draw.
+            const current = worldSettings();
+            current.barOpen = !current.barOpen;
+            getContext().saveSettingsDebounced();
+            scheduleDraw();
+        },
+        onUpdate: () => updateWorldNow(),
+        onCodex: () => latest && openCodex(latest.world),
+    });
+}
+
+function scheduleDraw() {
+    clearTimeout(drawTimer);
+    drawTimer = setTimeout(draw, 30);
+}
+
+/** Recomputes the trackers from the chat and redraws (after chat events). */
+export function refreshWorld() {
+    if (!isOn()) {
+        setPrompt('');
+        removeWorldBar();
+        return;
+    }
+    latest = compute();
+    if (worldSettings().injectPrompt !== false) setPrompt(buildWorldPrompt(latest.world));
+    else setPrompt('');
+    scheduleDraw();
+}
+
+async function requestTrackers(messages) {
+    const settings = worldSettings();
+    const context = getContext();
+    const maxTokens = Math.max(200, Math.min(8000, Number(settings.maxTokens) || WORLD_DEFAULTS.maxTokens));
+    if (settings.profile) {
+        if (!getConnectionProfiles().some((profile) => profile.id === settings.profile)) {
+            throw new Error('The tracker connection profile no longer exists. Pick another one in the settings.');
+        }
+        const result = await context.ConnectionManagerRequestService.sendRequest(settings.profile, messages, maxTokens, {
+            stream: false, extractData: true, includePreset: true,
+        });
+        return typeof result === 'string' ? result : result?.content ?? '';
+    }
+    return context.generateRaw({ prompt: messages, responseLength: maxTokens, trimNames: false });
+}
+
+/** Runs one tracker call for the AI message at `index`. Only one runs at a time. */
+function runUpdate(index) {
+    if (pending) return pending;
+    pending = (async () => {
+        const context = getContext();
+        const chat = context.chat ?? [];
+        const chatId = context.getCurrentChatId?.();
+        const message = chat[index];
+        if (!message || message.is_user || message.is_system) return;
+        const textBefore = message.mes;
+        setStatus('busy', 'Updating trackers…');
+        try {
+            const { world } = compute(index, index);
+            const count = Math.max(1, Math.min(30, Number(worldSettings().contextMessages) || WORLD_DEFAULTS.contextMessages));
+            const recent = chat.slice(Math.max(0, index - count + 1), index + 1)
+                .filter((m) => m && !m.is_system)
+                .map((m) => ({ name: m.is_user ? (context.name1 || 'Player') : (m.name || context.name2 || 'GM'), text: storyText(m.mes) }))
+                .filter((entry) => entry.text);
+            const reply = await requestTrackers(buildTrackerRequest(world, recent));
+            const update = parseTrackerReply(reply);
+            if (!update) {
+                console.warn('[VOHAD Companion] Tracker reply without readable JSON:', reply);
+                throw new Error('The tracker AI did not reply with readable JSON.');
+            }
+            const now = getContext();
+            if (now.getCurrentChatId?.() !== chatId || now.chat?.[index] !== message || message.mes !== textBefore) {
+                setStatus('idle');
+                return;
+            }
+            message.extra ??= {};
+            message.extra.vohad_world = makeStored(message, update);
+            const swipe = Array.isArray(message.swipe_info) ? message.swipe_info[message.swipe_id] : null;
+            if (swipe && typeof swipe === 'object') swipe.extra = structuredClone(message.extra);
+            await now.saveChat();
+            setStatus('idle');
+        } catch (error) {
+            console.error('[VOHAD Companion] Tracker update failed.', error);
+            const reason = error?.cause?.message ?? error?.message ?? 'Unknown error';
+            setStatus('error', `Tracker update failed: ${reason}`);
+        }
+    })().finally(() => {
+        pending = null;
+        refreshWorld();
+    });
+    return pending;
+}
+
+/** Updates the trackers from the newest AI message (the ↻ button and /vohad-world update). */
+export function updateWorldNow() {
+    if (!isOn()) {
+        toastr.warning('Turn on World Trackers in Extensions → VOHAD Companion first.');
+        return null;
+    }
+    const chat = getContext().chat ?? [];
+    let index = chat.length - 1;
+    while (index >= 0 && (chat[index]?.is_user || chat[index]?.is_system)) index--;
+    if (index < 0) {
+        toastr.info('There is no AI message to read yet.');
+        return null;
+    }
+    return runUpdate(index);
+}
+
+/** After a new story reply: update when enough replies have passed and no battle is on. */
+export function onWorldMessageReceived(messageId, type) {
+    if (!isOn() || type === 'first_message') return;
+    setTimeout(() => {
+        const chat = getContext().chat ?? [];
+        const index = Number(messageId);
+        const message = chat[index];
+        if (!message || message.is_user || message.is_system || index !== chat.length - 1) return;
+        refreshWorld();
+        const frequency = Math.max(0, Number(worldSettings().frequency) || 0);
+        if (frequency === 0 || storedUpdate(message) || isInCombat()) return;
+        if (latest && latest.repliesSince < frequency && latest.lastTracked >= 0) return;
+        runUpdate(index);
+    }, 50);
+}
+
+/** Before every generation: wait for a running update, then give the story AI the world block. */
+export async function worldInterceptor(_chat, _contextSize, _abort, type) {
+    if (!isOn() || worldSettings().injectPrompt === false) {
+        setPrompt('');
+        return;
+    }
+    const chat = getContext().chat ?? [];
+    const redo = (type === 'swipe' || type === 'continue' || type === 'regenerate') && chat.length && !chat[chat.length - 1].is_user;
+    if (pending && !redo && type !== 'quiet' && worldSettings().waitForUpdate !== false) {
+        await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, MAX_WAIT_MS))]);
+    }
+    const { world } = compute(redo ? chat.length - 2 : undefined);
+    setPrompt(buildWorldPrompt(world));
+}
+
+export function getWorldStatePrompt() {
+    return buildWorldPrompt(compute().world);
+}
+
+function registerCommand() {
+    const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = getContext();
+    if (!SlashCommandParser?.addCommandObject) return;
+    SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+        name: 'vohad-world',
+        returns: 'the world block for "state", otherwise nothing',
+        unnamedArgumentList: [
+            SlashCommandArgument.fromProps({ description: 'update, codex or state', typeList: [ARGUMENT_TYPE.STRING], enumList: ['update', 'codex', 'state'] }),
+        ],
+        helpString: '<div>VOHAD Companion world trackers: <code>update</code> runs a tracker update now, <code>codex</code> opens the NPC, location and news codex, <code>state</code> returns what the story AI is told.</div>',
+        callback: async (_args, value) => {
+            const what = String(value ?? '').trim().toLowerCase() || 'update';
+            if (!isOn()) {
+                toastr.warning('Turn on World Trackers in Extensions → VOHAD Companion first.');
+                return '';
+            }
+            if (what === 'state') return getWorldStatePrompt();
+            if (what === 'codex') {
+                refreshWorld();
+                if (latest) openCodex(latest.world);
+                return '';
+            }
+            await updateWorldNow();
+            return '';
+        },
+    }));
+}
+
+export function initWorld(getSettings, { inCombat }) {
+    getSettingsRef = getSettings;
+    isInCombat = inCombat;
+    try {
+        registerCommand();
+    } catch (error) {
+        console.error('[VOHAD Companion] Could not register /vohad-world.', error);
+    }
+}
