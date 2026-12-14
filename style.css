@@ -1244,6 +1244,199 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     text-align: center;
 }
 
+/* Phones: a compact HUD so the story stays readable (one line per enemy, three commands a row) */
+@media (max-width: 700px), (max-height: 560px) {
+    #vohad-hud {
+        gap: 5px;
+        max-height: 40vh;
+        max-height: 40dvh;
+        padding: 5px 7px;
+        font-size: 1.05em;
+        border-width: 2px;
+    }
+
+    .vohad-hud-top {
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+
+    .vohad-hud-summary {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        letter-spacing: 0;
+    }
+
+    .vohad-hud-toggle {
+        flex: 0 0 auto;
+        min-height: 30px;
+        padding: 0 6px;
+        border-width: 2px;
+        font-size: 0.85em;
+        letter-spacing: 0.04em;
+    }
+
+    .vohad-battle {
+        gap: 5px;
+        padding-top: 5px;
+        border-top-width: 2px;
+    }
+
+    .vohad-battle-head {
+        flex-wrap: nowrap;
+    }
+
+    .vohad-class {
+        font-size: 0.65em;
+        white-space: nowrap;
+    }
+
+    .vohad-round {
+        font-size: 0.9em;
+        white-space: nowrap;
+        letter-spacing: 0.04em;
+    }
+
+    /* One line per enemy: name | HP | MERCY (labels give way to colour: yellow HP, pink MERCY) */
+    .vohad-enemies {
+        grid-template-columns: 1fr;
+        gap: 3px;
+    }
+
+    .vohad-enemy {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 8em) minmax(0, 5.5em);
+        align-items: center;
+        gap: 0 8px;
+        padding: 2px 6px;
+        border-width: 1px;
+    }
+
+    .vohad-enemy-head {
+        min-width: 0;
+    }
+
+    .vohad-enemy-head .vohad-name {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .vohad-enemy-tag,
+    .vohad-enemy .vohad-stat-label {
+        display: none;
+    }
+
+    .vohad-enemy .vohad-stat-row {
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .vohad-enemy .vohad-bar {
+        min-width: 20px;
+        height: 8px;
+    }
+
+    .vohad-enemy .vohad-num {
+        min-width: 0;
+    }
+
+    .vohad-enemy .vohad-status {
+        grid-column: 1 / -1;
+    }
+
+    /* Party: two to a row */
+    .vohad-party-strip {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 3px;
+    }
+
+    .vohad-party-chip {
+        flex-wrap: wrap;
+        min-width: 0;
+        padding: 1px 6px;
+        border-width: 1px;
+    }
+
+    .vohad-party-chip .vohad-name {
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .vohad-party-chip .vohad-bar {
+        min-width: 16px;
+        height: 8px;
+    }
+
+    .vohad-party-chip .vohad-num {
+        min-width: 0;
+    }
+
+    .vohad-party-chip .vohad-name {
+        max-width: 45%;
+    }
+
+    .vohad-party-chip .vohad-bar {
+        flex: 1 1 20px;
+    }
+
+    .vohad-party-chip .vohad-status {
+        flex-basis: 100%;
+        font-size: 0.85em;
+    }
+
+    .vohad-turn {
+        font-size: 0.6em;
+    }
+
+    /* Commands: three to a row, shorter */
+    .vohad-menu {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .vohad-menu-btn {
+        gap: 5px;
+        min-height: 36px;
+        padding: 2px 4px;
+        border-width: 2px;
+    }
+
+    .vohad-menu-btn .vohad-ico,
+    .vohad-menu-btn .vohad-heart {
+        font-size: 0.85em;
+    }
+
+    .vohad-menu-label {
+        font-size: 0.62em;
+        letter-spacing: 0;
+    }
+
+    .vohad-submenu,
+    .vohad-menu-box > .vohad-env {
+        gap: 3px;
+        padding-top: 5px;
+    }
+
+    .vohad-option-list {
+        grid-template-columns: 1fr;
+    }
+
+    .vohad-option {
+        min-height: 30px;
+    }
+
+    .vohad-results {
+        font-size: 1.05em;
+    }
+}
+
 /* Engine results under messages */
 .vohad-results {
     margin-top: 6px;
