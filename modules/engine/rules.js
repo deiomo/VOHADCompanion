@@ -54,7 +54,18 @@ export const REWARD_MULTIPLIER = {
     'BATTLE OF HOPES AND DREAMS': 3,
 };
 
-export const ITEM_DROP_CHANCE = 30; // on 1d100
+/** Chance (on 1d100) that a victory drops an item, by class. */
+export const ITEM_DROP_CHANCE = {
+    'NORMAL BATTLE': 30,
+    'MINI-BOSS': 60,
+    'BOSS': 100,
+    'CLIMAX BATTLE': 100,
+    'BATTLE OF HOPES AND DREAMS': 100,
+};
+
+/** A healing item from the story heals at most this share of the PC's max HP (at least MIN_ITEM_HEAL_CAP). */
+export const ITEM_HEAL_CAP = 0.5;
+export const MIN_ITEM_HEAL_CAP = 4;
 
 /** FIGHT damage is (1d6 + attack) times this. */
 export const FIGHT_VERDICTS = { miss: 0, glancing: 0.5, hit: 1, critical: 1.5 };

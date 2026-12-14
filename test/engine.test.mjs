@@ -377,3 +377,30 @@ test('LV makes the PC hit much harder and take relatively less damage', () => {
         assert.ok(normal.maxHp >= 14 && normal.maxHp <= 28, `NORMAL HP grows 10% per LV: ${normal.maxHp}`);
     }
 });
+
+test('bosses always drop an item, and a forgotten drop is reported', () => {
+    for (let seed = 0; seed < 10; seed++) {
+        const won = play([ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }), { vohad_fixes: [{ op: 'mercy', target: 'Queen', value: 100 }] }), user('x'),
+            ai(tag('SPARE', { target: 'Queen', try: seed }))]).state;
+        assert.equal(won.aftermath.drop, true, `BOSS drop at seed ${seed}`);
+    }
+    const win = [ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Queen'] }), { vohad_fixes: [{ op: 'mercy', target: 'Queen', value: 100 }] }), user('x'), ai(tag('SPARE', { target: 'Queen' }))];
+    const forgot = play([...win, user('loot?'), ai('You dust yourself off.')]);
+    assert.match(forgot.events.get(4)[0].text, /never given/);
+    const given = play([...win, user('loot?'), ai(tag('GIVE', { item: 'Crown Shard', heal: 6 }))]);
+    assert.ok(!given.events.get(4).some((e) => /never given/.test(e.text)));
+    assert.equal(given.state.inventory[0].name, 'Crown Shard');
+    const later = play([...win, user('loot?'), ai(tag('GIVE', { item: 'Crown Shard' })), user('x'), ai('Onward.')]);
+    assert.ok(!(later.events.get(6) ?? []).some((e) => /never given/.test(e.text)), 'only checked once');
+});
+
+test('healing items from the story are capped at half the PC max HP', () => {
+    const { state, events } = play([ai(tag('GIVE', { item: 'Elixir', heal: 999 }) + tag('GIVE', { item: 'Plum', heal: 8 }))]);
+    assert.equal(state.inventory.find((i) => i.name === 'Elixir').heal, 10);
+    assert.equal(state.inventory.find((i) => i.name === 'Plum').heal, 8);
+    assert.match(events.get(0)[0].text, /heal at most 10/);
+    const lv5 = play([ai('', { vohad_fixes: [{ op: 'kills', value: 12 }] }), ai(tag('GIVE', { item: 'Elixir', heal: 999 }))]).state;
+    assert.equal(lv5.inventory[0].heal, 18, 'cap grows with max HP');
+    const manual = play([ai('', { vohad_fixes: [{ op: 'give', item: 'Elixir', heal: 50 }] })]).state;
+    assert.equal(manual.inventory[0].heal, 50, '/vohad give is not capped');
+});

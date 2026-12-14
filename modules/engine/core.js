@@ -670,7 +670,7 @@ function endCombat(state, outcome, rng, events) {
     const aftermath = { outcome, cls: combat.cls, gold: 0, drop: false };
     if (outcome === 'victory') {
         aftermath.gold = (rollInt(rng, 1, 10) + rollInt(rng, 1, 10) + 5) * R.REWARD_MULTIPLIER[combat.cls];
-        aftermath.drop = rollInt(rng, 1, 100) <= R.ITEM_DROP_CHANCE;
+        aftermath.drop = rollInt(rng, 1, 100) <= R.ITEM_DROP_CHANCE[combat.cls];
         state.gold += aftermath.gold;
         say(events, 'good', `YOU WON! Got ${aftermath.gold} ${state.currency}.${aftermath.drop ? ' Something dropped!' : ''}`);
     } else if (outcome === 'reset') {
@@ -732,13 +732,23 @@ function doStatus(state, data, events) {
     say(events, 'info', `${target.name} is ${status} (${turns} turn${turns > 1 ? 's' : ''}).`);
 }
 
-function doGive(state, data, events) {
+/** Most HP a healing item from the story may restore: half the PC's max HP. */
+export function itemHealCap(state) {
+    return Math.max(R.MIN_ITEM_HEAL_CAP, Math.round(state.party[0].maxHp * R.ITEM_HEAL_CAP));
+}
+
+function doGive(state, data, events, { uncapped = false } = {}) {
     const name = cleanText(data.item ?? data.name, 40);
     if (!name) return;
     const qty = clamp(toInt(data.qty ?? data.quantity) ?? 1, 1, 99);
     let item = state.inventory.find((entry) => norm(entry.name) === norm(name));
     if (!item) {
-        const heal = clamp(toInt(data.heal) ?? 0, 0, 999);
+        let heal = clamp(toInt(data.heal) ?? 0, 0, 999);
+        const cap = itemHealCap(state);
+        if (!uncapped && heal > cap) {
+            say(events, 'warn', `${name} would heal ${heal}; items heal at most ${cap} (half the PC's max HP).`);
+            heal = cap;
+        }
         const status = cleanText(data.status, 20).toUpperCase();
         item = {
             name, qty: 0, heal,
@@ -874,7 +884,7 @@ function applyFix(state, fix, rng, events) {
             say(events, 'fix', `Kills set to ${state.kills} (LV ${getLv(state)}).`);
             break;
         }
-        case 'give': doGive(state, fix, events); break;
+        case 'give': doGive(state, fix, events, { uncapped: true }); break;
         case 'take': doTake(state, fix, events); break;
         case 'join': doJoin(state, fix, events); break;
         case 'leave': doLeave(state, fix, events); break;
@@ -963,7 +973,11 @@ export function applyMessage(state, message, index, tags = null) {
     if (isAi) {
         const found = tags ?? parseTags(message.mes);
         if (found.length) state.usesEngine = true;
+        const owedDrop = state.aftermath?.drop === true;
         state.aftermath = null;
+        if (owedDrop && !found.some((tag) => tag.name === 'GIVE' && tag.data)) {
+            say(events, 'warn', 'The item that dropped in the last battle was never given. Add one with /vohad give <item> [heal <n>].');
+        }
         found.forEach((tag, n) => {
             if (!tag.data) {
                 say(events, 'warn', `VOHD_${tag.name} had unreadable JSON and was ignored.`);
