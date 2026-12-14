@@ -346,3 +346,30 @@ test('a Team ACT from the HUD tells the AI who acts next, or to write the attack
         ai(tag('ACT', { actor: 'Rowan', team: ['Rowan', 'Ari', 'Bo'], target: 'Bug', act: 'Sing together', verdict: 'minor' }))]).state;
     assert.equal(after.combat.phase, 'enemy');
 });
+
+test('LV makes the PC hit much harder and take relatively less damage', () => {
+    const lv5 = ai(tag('JOIN', { name: 'Ari', maxHp: 18 }), { vohad_fixes: [{ op: 'kills', value: 12 }] });
+    const boss = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: [{ name: 'Queen', hp: 150 }] }));
+    const base = play([lv5]).state;
+    assert.equal(getLv(base), 5);
+    assert.equal(base.party[0].maxHp, 36);
+
+    const pcHit = play([lv5, boss, user('x'), ai(tag('FIGHT', { actor: 'Rowan', target: 'Queen', verdict: 'hit' }))]).state;
+    const pcDamage = 150 - pcHit.combat.enemies[0].hp;
+    assert.ok(pcDamage >= 16 && pcDamage <= 21, `PC at LV 5 deals 1d6+15, got ${pcDamage}`);
+
+    const ariHit = play([lv5, boss, user('x'), ai(tag('SKIP', { actor: 'Rowan' })), user('x'),
+        ai(tag('FIGHT', { actor: 'Ari', target: 'Queen', verdict: 'hit' }))]).state;
+    const ariDamage = 150 - ariHit.combat.enemies[0].hp;
+    assert.ok(ariDamage >= 12 && ariDamage <= 17, `companion at LV 5 deals 1d6+11, got ${ariDamage}`);
+
+    const attacked = play([lv5, boss, user('x'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('SKIP', { actor: 'Ari' })
+        + tag('ATTACK', { attacker: 'Queen', target: 'Rowan' }))]).state;
+    const incoming = attacked.combat.attacks[0].hits[0].damage;
+    assert.ok(incoming >= 8 && incoming <= 12, `BOSS hit uses the PC's 20 base HP, not 36: got ${incoming}`);
+
+    for (let i = 0; i < 5; i++) {
+        const normal = play([lv5, ai(tag('ENCOUNTER', { enemies: [`Slime${i}`] }))]).state.combat.enemies[0];
+        assert.ok(normal.maxHp >= 14 && normal.maxHp <= 28, `NORMAL HP grows 10% per LV: ${normal.maxHp}`);
+    }
+});
