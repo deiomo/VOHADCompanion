@@ -18,6 +18,7 @@ const AMBIENT_PARTICLES = {
 };
 
 let overlayRoot = null;
+let backdrop = null;
 let ambientKey = null;
 const timers = {};
 
@@ -146,6 +147,40 @@ function syncAmbientParticles(battleClass) {
     });
 }
 
+/**
+ * The battle backdrop: black everywhere except a hole over the chat column, so the sides go
+ * dark while the chat keeps its own colour. It sits right above SillyTavern's background
+ * (#bg1), under the chat, sprites and panels.
+ */
+function ensureBackdrop() {
+    if (backdrop?.isConnected) return backdrop;
+    backdrop = document.createElement('div');
+    backdrop.id = 'vohad-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    const bg = document.getElementById('bg1');
+    if (bg?.parentElement) bg.after(backdrop);
+    else document.body.prepend(backdrop);
+    const place = () => {
+        const sheld = document.getElementById('sheld');
+        const rect = sheld?.getBoundingClientRect();
+        // No column (or a full-width one on phones): nothing beside it to darken.
+        const full = !rect || rect.width >= window.innerWidth - 2;
+        backdrop.style.display = full ? 'none' : '';
+        if (full) return;
+        backdrop.style.left = `${Math.round(rect.left)}px`;
+        backdrop.style.width = `${Math.round(rect.width)}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    const sheld = document.getElementById('sheld');
+    if (sheld) {
+        new ResizeObserver(place).observe(sheld);
+        // Movable UI changes the column's position through its style attribute.
+        new MutationObserver(place).observe(sheld, { attributes: true, attributeFilter: ['style', 'class'] });
+    }
+    return backdrop;
+}
+
 export function updateVisualFxForState(state, prevState, settings) {
     if (!settings.enabled || !settings.visualFx.enabled) {
         clearVisualFx();
@@ -160,6 +195,8 @@ export function updateVisualFxForState(state, prevState, settings) {
         const battleClass = state.battleClass || 'NORMAL BATTLE';
         document.body.classList.add('vohad-combat-active');
         document.body.dataset.vohadClass = battleClass;
+        if (fx.blackSides !== false) ensureBackdrop();
+        document.body.classList.toggle('vohad-black-sides', fx.blackSides !== false);
         document.body.classList.toggle('vohad-ambient-enabled', Boolean(fx.ambientOverlays));
         document.body.classList.toggle('vohad-defense-phase', Boolean(state.isDefense));
         document.body.classList.remove('vohad-gameover-dim');
@@ -174,7 +211,7 @@ export function updateVisualFxForState(state, prevState, settings) {
             triggerDefense();
         }
     } else {
-        document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-defense-phase');
+        document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-defense-phase', 'vohad-black-sides');
         delete document.body.dataset.vohadClass;
         document.body.classList.toggle('vohad-gameover-dim', Boolean(state.isGameOver));
         syncAmbientParticles(null);
@@ -192,7 +229,7 @@ export function clearVisualFx() {
         for (const el of overlayRoot.querySelectorAll('.active')) el.classList.remove('active');
     }
     syncAmbientParticles(null);
-    document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-defense-phase', 'vohad-gameover-dim');
+    document.body.classList.remove('vohad-combat-active', 'vohad-ambient-enabled', 'vohad-defense-phase', 'vohad-gameover-dim', 'vohad-black-sides');
     delete document.body.dataset.vohadClass;
     delete document.body.dataset.vohadTheme;
     const chatEl = document.getElementById('chat') || document.body;

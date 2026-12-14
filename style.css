@@ -105,6 +105,25 @@
     position: absolute;
 }
 
+/* Battle backdrop: black beside the chat column, the column itself untouched */
+#vohad-backdrop {
+    position: fixed;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    left: 0;
+    width: 0;
+    z-index: -1;
+    pointer-events: none;
+    box-shadow: 0 0 0 200vmax #000;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+}
+
+body.vohad-black-sides #vohad-backdrop {
+    opacity: 1;
+}
+
 /* Battle colours: rim glow, particle colour and heartbeat speed per class */
 body[data-vohad-theme] {
     --vohad-rim: 255, 255, 255;
