@@ -140,22 +140,93 @@ export function applyUpdate(world, update, at = 0) {
 
 // ---------- reading what AIs write ----------
 
-/** Pulls the JSON object out of an AI reply (code fences, thinking and chatter allowed). */
-export function parseTrackerReply(text) {
-    let body = String(text ?? '').replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
-    const fenced = body.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced) body = fenced[1];
-    const start = body.indexOf('{');
-    const end = body.lastIndexOf('}');
-    if (start < 0 || end <= start) return null;
-    const json = body.slice(start, end + 1);
-    const attempts = [json, json.replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').replace(/,\s*([}\]])/g, '$1')];
-    for (const attempt of attempts) {
+/**
+ * Reads one JSON object starting at `start`, repairing what models get wrong: raw line breaks
+ * inside strings, // comments, and replies cut off by the token limit (the unfinished part is
+ * dropped and the brackets are closed).
+ * @returns {{text: string, complete: boolean}[]} candidates to try, best first
+ */
+function scanJson(source, start) {
+    let out = '';
+    const stack = [];
+    const cuts = [];
+    let inString = false;
+    let escaped = false;
+    const closers = (list) => list.slice().reverse().join('');
+    for (let i = start; i < source.length; i++) {
+        const c = source[i];
+        if (inString) {
+            if (escaped) { out += c; escaped = false; continue; }
+            if (c === '\\') { out += c; escaped = true; continue; }
+            if (c === '"') { inString = false; out += c; continue; }
+            if (c === '\n') { out += '\\n'; continue; }
+            if (c === '\r') continue;
+            if (c === '\t') { out += '\\t'; continue; }
+            out += c;
+            continue;
+        }
+        if (c === '"' || c === '“' || c === '”') { inString = true; out += '"'; continue; }
+        if (c === '/' && source[i + 1] === '/') {
+            while (i < source.length && source[i] !== '\n') i++;
+            continue;
+        }
+        if (c === '{' || c === '[') { stack.push(c === '{' ? '}' : ']'); out += c; continue; }
+        if (c === '}' || c === ']') {
+            if (stack[stack.length - 1] !== c) return [];
+            stack.pop();
+            out += c;
+            if (!stack.length) return [{ text: out, complete: true }];
+            continue;
+        }
+        if (c === ',') cuts.push({ at: out.length, stack: stack.slice() });
+        out += c;
+    }
+    // Cut off: close everything as it stands, then try again from each earlier comma.
+    const candidates = [{ text: out + (inString ? '"' : '') + closers(stack), complete: false }];
+    for (let n = cuts.length - 1; n >= 0 && candidates.length < 40; n--) {
+        candidates.push({ text: out.slice(0, cuts[n].at) + closers(cuts[n].stack), complete: false });
+    }
+    return candidates;
+}
+
+function tryParse(text) {
+    const fixed = text.replace(/[‘’]/g, '\'').replace(/,\s*([}\]])/g, '$1');
+    for (const attempt of [text, fixed]) {
         try {
-            return normalizeUpdate(JSON.parse(attempt));
+            const value = JSON.parse(attempt);
+            if (value && typeof value === 'object' && !Array.isArray(value)) return value;
         } catch { /* try the next form */ }
     }
     return null;
+}
+
+/**
+ * Pulls the tracker update out of an AI reply (thinking, code fences, chatter, broken or
+ * cut-off JSON allowed).
+ * @returns {{update: object|null, truncated: boolean, hadJson: boolean}}
+ */
+export function readTrackerReply(text) {
+    const body = String(text ?? '')
+        .replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')
+        .replace(/^[\s\S]*<\/think(?:ing)?>/i, '')
+        .replace(/```(?:json)?/gi, '');
+    let hadJson = false;
+    let from = body.indexOf('{');
+    for (let tries = 0; from >= 0 && tries < 20; tries++) {
+        for (const candidate of scanJson(body, from)) {
+            hadJson = true;
+            const parsed = tryParse(candidate.text);
+            const update = parsed && normalizeUpdate(parsed);
+            if (update) return { update, truncated: !candidate.complete, hadJson };
+        }
+        from = body.indexOf('{', from + 1);
+    }
+    return { update: null, truncated: false, hadJson };
+}
+
+/** The update in an AI reply, or null. */
+export function parseTrackerReply(text) {
+    return readTrackerReply(text).update;
 }
 
 const SHEET_NAMES = { scene: 'scene', alife: 'alife', npc: 'npcs', location: 'locations', news: 'news' };

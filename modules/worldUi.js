@@ -73,7 +73,7 @@ export function removeWorldBar() {
 }
 
 /** Draws the scene bar (hidden during battles, where the combat HUD takes over). */
-export function renderWorldBar(world, { show, inCombat, status, open, onToggle, onUpdate, onCodex }) {
+export function renderWorldBar(world, { show, inCombat, status, open, onToggle, onUpdate, onCodex, onShowReply }) {
     const host = document.getElementById('form_sheld');
     if (!show || inCombat || !host) {
         removeWorldBar();
@@ -122,7 +122,11 @@ export function renderWorldBar(world, { show, inCombat, status, open, onToggle, 
     tools.append(refresh);
     row.append(tools);
     bar.append(row);
-    if (status?.kind === 'error') bar.append(el('div', 'vohad-world-error', status.text));
+    if (status?.kind === 'error') {
+        const error = el('div', 'vohad-world-error', status.text);
+        if (onShowReply) error.append(' ', button('See reply', 'vohad-world-btn vohad-world-reply-btn', onShowReply, 'Show what the tracker AI sent back'));
+        bar.append(error);
+    }
     if (open) bar.append(scenePanel(world));
 }
 
@@ -208,3 +212,13 @@ export function openCodex(world) {
     const { callGenericPopup, POPUP_TYPE } = getContext();
     callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, okButton: 'Close' });
 }
+
+/** Shows the tracker AI's last raw reply (and thinking), to see why an update failed. */
+export function openReply({ content, reasoning }) {
+    const root = el('div', 'vohad-reply');
+    root.append(el('div', 'vohad-world-heading', 'REPLY'), el('pre', 'vohad-reply-text', content || '(empty)'));
+    if (reasoning) root.append(el('div', 'vohad-world-heading', 'THINKING'), el('pre', 'vohad-reply-text', reasoning));
+    const { callGenericPopup, POPUP_TYPE } = getContext();
+    callGenericPopup(root, POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, okButton: 'Close' });
+}
+

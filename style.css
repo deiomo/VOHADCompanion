@@ -1386,3 +1386,22 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
         max-height: 25vh;
     }
 }
+
+.vohad-world-reply-btn {
+    min-height: 28px;
+    margin-left: 4px;
+}
+
+.vohad-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.vohad-reply-text {
+    max-height: 35vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

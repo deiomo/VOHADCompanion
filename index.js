@@ -374,7 +374,7 @@ function bindSettingsUI() {
     bindInput('#vohad_world_frequency', () => settings.world.frequency, (v) => { settings.world.frequency = clampInt(v, 0, 50, WORLD_DEFAULTS.frequency); }, refreshWorld);
     bindWorldProfileDropdown(settings);
     bindInput('#vohad_world_context', () => settings.world.contextMessages, (v) => { settings.world.contextMessages = clampInt(v, 1, 30, WORLD_DEFAULTS.contextMessages); });
-    bindInput('#vohad_world_tokens', () => settings.world.maxTokens, (v) => { settings.world.maxTokens = clampInt(v, 200, 8000, WORLD_DEFAULTS.maxTokens); });
+    bindInput('#vohad_world_tokens', () => settings.world.maxTokens, (v) => { settings.world.maxTokens = clampInt(v, 200, 16000, WORLD_DEFAULTS.maxTokens); });
     bindCheckbox('#vohad_world_inject', () => settings.world.injectPrompt, (v) => { settings.world.injectPrompt = v; }, refreshWorld);
     bindInput('#vohad_world_depth', () => settings.world.depth, (v) => { settings.world.depth = clampInt(v, 0, 10, WORLD_DEFAULTS.depth); }, refreshWorld);
     bindCheckbox('#vohad_world_wait', () => settings.world.waitForUpdate, (v) => { settings.world.waitForUpdate = v; });
