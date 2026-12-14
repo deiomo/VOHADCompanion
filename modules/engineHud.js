@@ -330,9 +330,25 @@ export function removeHud() {
     document.getElementById(HUD_ID)?.remove();
 }
 
-/** Puts each message's engine results under its text. */
-export function renderMessageResults(eventsByIndex, { enabled }) {
+/**
+ * Puts each message's engine results under its text, and gives the messages of a fight the
+ * battle look: replies in a black box (results as its last section), commands as slim lines.
+ * Only classes are added: the saved text, swipes and edits are untouched.
+ * @param {Map<number, object[]>} eventsByIndex
+ * @param {{enabled: boolean, battle?: Map<number, string>|null, inBattle?: boolean}} options
+ */
+export function renderMessageResults(eventsByIndex, { enabled, battle = null, inBattle = false }) {
     document.querySelectorAll('#chat .vohad-results').forEach((node) => node.remove());
+    document.querySelectorAll('#chat .mes.vohad-battle-reply, #chat .mes.vohad-battle-command').forEach((node) => {
+        node.classList.remove('vohad-battle-reply', 'vohad-battle-command');
+    });
+    // While a fight is on, a reply that is still being written gets the box too (see style.css).
+    document.body.classList.toggle('vohad-battle-box', Boolean(battle && inBattle));
+    if (battle) {
+        for (const [index, kind] of battle) {
+            document.querySelector(`#chat .mes[mesid="${index}"]`)?.classList.add(kind === 'command' ? 'vohad-battle-command' : 'vohad-battle-reply');
+        }
+    }
     if (!enabled) return;
     for (const [index, events] of eventsByIndex) {
         const block = document.querySelector(`#chat .mes[mesid="${index}"] .mes_block`);

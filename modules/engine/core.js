@@ -1002,12 +1002,15 @@ export function applyMessage(state, message, index, tags = null) {
 
 /**
  * Rebuilds the state from the whole chat.
+ * `battle` maps each message that belongs to a fight to 'reply' (the AI reply that starts,
+ * continues or ends it) or 'command' (a player message sent during it), for the battle look.
  * @param {object[]} chat
  * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap}} options
  */
 export function replayChat(chat, options = {}) {
     const state = createState(options);
     const events = new Map();
+    const battle = new Map();
     const last = Math.min(options.upTo ?? Infinity, (chat?.length ?? 0) - 1);
     for (let index = 0; index <= last; index++) {
         const message = chat[index];
@@ -1020,8 +1023,16 @@ export function replayChat(chat, options = {}) {
                 options.tagCache.set(message, { mes: message.mes, tags });
             }
         }
+        const fighting = Boolean(state.combat);
         const happened = applyMessage(state, message, index, tags);
         if (happened.length) events.set(index, happened);
+        if (message && !message.is_system) {
+            if (message.is_user) {
+                if (fighting) battle.set(index, 'command');
+            } else if (fighting || state.combat) {
+                battle.set(index, 'reply');
+            }
+        }
     }
-    return { state, events };
+    return { state, events, battle };
 }

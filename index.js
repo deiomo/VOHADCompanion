@@ -363,6 +363,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_send', () => settings.engine.sendOnClick, (v) => { settings.engine.sendOnClick = v; });
     bindCheckbox('#vohad_engine_nogameover', () => settings.engine.noGameOver, (v) => { settings.engine.noGameOver = v; }, evaluateState);
     bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
+    bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
     bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
     bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);

@@ -404,3 +404,18 @@ test('healing items from the story are capped at half the PC max HP', () => {
     const manual = play([ai('', { vohad_fixes: [{ op: 'give', item: 'Elixir', heal: 50 }] })]).state;
     assert.equal(manual.inventory[0].heal, 50, '/vohad give is not capped');
 });
+
+test('replay marks the messages of a fight: the replies that start, continue and end it, and the commands', () => {
+    const chat = [
+        ai('Story before the fight.'),
+        user('Let us go.'),
+        ai(`A slime appears! ${tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies: [{ name: 'Slime', hp: 1 }] })}`),
+        user('[Rowan] FIGHT → Slime'),
+        ai(`Rowan swings. ${tag('FIGHT', { actor: 'Rowan', target: 'Slime', verdict: 'hit' })}`),
+        user('We walk on.'),
+        ai('Story after the fight.'),
+    ];
+    const { state, battle } = play(chat);
+    assert.equal(state.combat, null);
+    assert.deepEqual([...battle], [[2, 'reply'], [3, 'command'], [4, 'reply']]);
+});
