@@ -73,7 +73,7 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 **How it works**
 - After a story reply, the extension sends the last few messages and the current trackers to the tracker model, which answers with a small JSON update. The update is saved on that message, so swipes, edits and deleted messages roll the trackers back correctly, and each swipe keeps its own.
 - A scene bar above the chat box shows the location, region, date, time, weather and Safe/Dangerous zone. **World ▸** opens the nearby NPCs, tasks, GM notes (folded, as they may spoil things) and world activity. **Codex** lists every NPC, location and news item with search.
-- Before each story reply, the story model gets a short `[VOHAD WORLD]` block with the scene, world activity and the sheets of NPCs who are present. If an update is still running when you send, the reply waits for it (up to 2 minutes; this can be turned off).
+- Before each story reply, the story model gets a short `[VOHAD WORLD]` block with the scene, world activity and the sheets of NPCs who are present. Known NPCs and places named in your message or the last reply get their sheets too, so a returning character is in character from their first line. If an update is still running when you send, the reply waits for it (up to 2 minutes; this can be turned off).
 - Updates pause during battles and the bar hides while the battle HUD is up.
 - Sheets the story model still writes (older chats, or a model that writes them anyway) are read too, leniently: `-` bullets, missing lines and reordered fields are fine.
 - `/vohad-world update`, `/vohad-world codex` and `/vohad-world state` work from the chat box or Quick Replies.
