@@ -65,7 +65,7 @@ function mentionText(end) {
 }
 
 function worldBlock(world, end) {
-    return buildWorldPrompt(world, { mentions: mentionText(end) });
+    return buildWorldPrompt(world, { mentions: mentionText(end), battle: isInCombat() });
 }
 
 function setPrompt(text) {
