@@ -53,6 +53,21 @@ function compute(upTo, skipStoredAt) {
     });
 }
 
+/** The last two story messages up to `end`: the names in them get full codex notes. */
+function mentionText(end) {
+    const chat = getContext().chat ?? [];
+    const last = Math.min(chat.length - 1, end ?? chat.length - 1);
+    const texts = [];
+    for (let i = last; i >= 0 && texts.length < 2; i--) {
+        if (chat[i] && !chat[i].is_system) texts.unshift(storyText(chat[i].mes, 3000));
+    }
+    return texts.join('\n');
+}
+
+function worldBlock(world, end) {
+    return buildWorldPrompt(world, { mentions: mentionText(end) });
+}
+
 function setPrompt(text) {
     const depth = Math.max(0, Math.min(10, Number(worldSettings().depth) || 0));
     getContext().setExtensionPrompt(PROMPT_KEY, text, extension_prompt_types.IN_CHAT, depth, false, extension_prompt_roles.SYSTEM);
@@ -108,7 +123,7 @@ export function refreshWorld() {
         return;
     }
     latest = compute();
-    if (worldSettings().injectPrompt !== false) setPrompt(buildWorldPrompt(latest.world));
+    if (worldSettings().injectPrompt !== false) setPrompt(worldBlock(latest.world));
     else setPrompt('');
     scheduleDraw();
 }
@@ -242,12 +257,13 @@ export async function worldInterceptor(_chat, _contextSize, _abort, type) {
     if (pending && !redo && type !== 'quiet' && worldSettings().waitForUpdate !== false) {
         await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, MAX_WAIT_MS))]);
     }
-    const { world } = compute(redo ? chat.length - 2 : undefined);
-    setPrompt(buildWorldPrompt(world));
+    const end = redo ? chat.length - 2 : undefined;
+    const { world } = compute(end);
+    setPrompt(worldBlock(world, end));
 }
 
 export function getWorldStatePrompt() {
-    return buildWorldPrompt(compute().world);
+    return worldBlock(compute().world);
 }
 
 function registerCommand() {

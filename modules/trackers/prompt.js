@@ -56,8 +56,40 @@ function npcSummary(npc) {
 
 const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-/** The world block the story AI reads before each reply. */
-export function buildWorldPrompt(world) {
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Titles that start many names: "Lady" alone must not call up "Lady Lunchroom".
+const TITLES = new Set(['the', 'a', 'an', 'old', 'big', 'little', 'young', 'lady', 'lord', 'sir', 'dame', 'mr', 'mrs', 'ms', 'miss', 'mister', 'madam', 'dr', 'doctor', 'professor', 'prof', 'king', 'queen', 'prince', 'princess', 'captain', 'general', 'officer', 'guard', 'saint', 'st', 'uncle', 'aunt', 'grandma', 'grandpa',
+    // Words that start sentences, so a name beginning with one is never matched on it alone.
+    'you', 'and', 'but', 'her', 'his', 'its', 'not', 'now', 'yes', 'why', 'how', 'who', 'all', 'one', 'two', 'our', 'new', 'red', 'mad', 'sad', 'shy']);
+
+/**
+ * Whether `text` names this NPC or place: the full name or nickname (any case), or the first
+ * word (3+ letters) of a longer name when written capitalised ("Jimble" for "Jimble Pebblesworth").
+ */
+export function isMentioned(entry, text) {
+    if (!text) return false;
+    const found = (word, flags) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}])`, flags).test(text);
+    for (const label of [entry.name, entry.nickname]) {
+        const value = String(label ?? '').trim();
+        if (value.length >= 2 && found(value, 'iu')) return true;
+    }
+    const first = String(entry.name ?? '').trim().split(/\s+/);
+    if (first.length > 1 && first[0].length >= 3 && !TITLES.has(first[0].toLowerCase()) && /^\p{Lu}/u.test(first[0])) {
+        return found(first[0], 'u');
+    }
+    return false;
+}
+
+const MAX_MENTIONED_NPCS = 4;
+const MAX_MENTIONED_PLACES = 2;
+
+/**
+ * The world block the story AI reads before each reply.
+ * @param {object} world
+ * @param {{mentions?: string}} [options] the latest story text: known NPCs and places named in
+ *   it get their full notes, even before the trackers list them as present.
+ */
+export function buildWorldPrompt(world, { mentions = '' } = {}) {
     const lines = ['[VOHAD WORLD: tracked by the VOHAD Companion extension with a separate call. Stay consistent with it. Do not write scene, a-life, npc, location or news sheets; the extension keeps them.]'];
     const scene = world.scene;
     if (scene) {
@@ -75,10 +107,18 @@ export function buildWorldPrompt(world) {
     const present = new Set((scene?.npcs ?? []).map(norm));
     const here = world.npcs.filter((npc) => present.has(norm(npc.name)) || (npc.nickname && present.has(norm(npc.nickname))));
     if (here.length) lines.push('NPCs present:', ...here.slice(0, 6).map(npcSummary));
-    const others = world.npcs.filter((npc) => !here.includes(npc));
+    // Newest first, so a recently met NPC wins over an old one with the same first name.
+    const named = world.npcs.filter((npc) => !here.includes(npc) && isMentioned(npc, mentions)).reverse().slice(0, MAX_MENTIONED_NPCS);
+    if (named.length) lines.push('NPCs just mentioned (not in the scene yet):', ...named.map(npcSummary));
+    const others = world.npcs.filter((npc) => !here.includes(npc) && !named.includes(npc));
     if (others.length) lines.push(`Other known NPCs: ${cut(others.slice(-25).map((npc) => npc.name).join(', '), 400)}`);
     const place = world.locations.find((loc) => scene && (norm(loc.name) === norm(scene.location) || (loc.nickname && norm(loc.nickname) === norm(scene.location))));
     if (place) lines.push(`This place: ${cut([place.layout, place.atmosphere, place.alife].filter(Boolean).join('; '), 400)}`);
+    const places = world.locations.filter((loc) => loc !== place && isMentioned(loc, mentions)).reverse().slice(0, MAX_MENTIONED_PLACES);
+    for (const loc of places) {
+        const where = loc.region ? ` (${loc.region})` : '';
+        lines.push(`Mentioned place, ${loc.name}${where}: ${cut([loc.layout, loc.atmosphere, loc.alife].filter(Boolean).join('; ') || 'no notes yet', 300)}`);
+    }
     if (world.locations.length) lines.push(`Known locations: ${cut(world.locations.slice(-20).map((loc) => loc.name).join(', '), 300)}`);
     if (world.news.length) {
         lines.push(`Recent news: ${world.news.slice(-3).map((item) => `[${item.type ?? 'Fact'}] ${item.name}: ${cut(item.event ?? '', 160)}`).join(' | ')}`);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, readTrackerReply, replayWorld, storyText } from '../modules/trackers/core.js';
-import { buildTrackerRequest, buildWorldPrompt } from '../modules/trackers/prompt.js';
+import { buildTrackerRequest, buildWorldPrompt, isMentioned } from '../modules/trackers/prompt.js';
 
 const ai = (mes, extra) => ({ mes, is_user: false, extra });
 const user = (mes) => ({ mes, is_user: true });
@@ -125,6 +125,37 @@ test('prompts: the tracker request lists what is known, the world block is short
     assert.match(block, /This place: warm and creaky/);
     assert.match(block, /\[Rumour\] Mill fire/);
     assert.equal(buildWorldPrompt(createWorld()), '');
+});
+
+test('NPCs and places named in the latest story get full notes before they are in the scene', () => {
+    const world = createWorld();
+    applyUpdate(world, parseTrackerReply(JSON.stringify({
+        scene: { location: 'Inn', npcs: ['Ada'] },
+        npcs: [
+            { name: 'Ada', psychology: 'anxious host' },
+            { name: 'Jimble Pebblesworth', psychology: 'rule-obsessed', weaknesses: 'compliments' },
+            { name: 'Lady Lunchroom', traits: 'serves stew' },
+            { name: 'Bram', nickname: 'The Baker', traits: 'gruff' },
+            { name: 'Ann', traits: 'quiet' },
+        ],
+        locations: [{ name: 'Inn', atmosphere: 'warm' }, { name: 'Mossy Market', region: 'Vale', atmosphere: 'busy and damp' }],
+    })));
+
+    const block = buildWorldPrompt(world, { mentions: 'I go find Jimble at the mossy market, then ask the baker for bread.' });
+    assert.match(block, /NPCs just mentioned \(not in the scene yet\):\n- Bram \("The Baker"\): gruff\n- Jimble Pebblesworth: rule-obsessed; weaknesses: compliments/);
+    assert.match(block, /Other known NPCs: Lady Lunchroom, Ann$/m);
+    assert.match(block, /Mentioned place, Mossy Market \(Vale\): busy and damp/);
+    assert.doesNotMatch(buildWorldPrompt(world), /just mentioned|Mentioned place/);
+
+    // Present NPCs are not repeated; short words and titles do not match by accident.
+    assert.doesNotMatch(buildWorldPrompt(world, { mentions: 'Ada smiles.' }), /just mentioned/);
+    assert.equal(isMentioned({ name: 'Lady Lunchroom' }, 'A lady walks by. Lady Smith waves.'), false);
+    assert.equal(isMentioned({ name: 'Jimble Pebblesworth' }, 'what a jimble of rocks'), false);
+    assert.equal(isMentioned({ name: 'Ann' }, 'Annabel says hi'), false);
+    assert.equal(isMentioned({ name: 'Ann' }, '"Ann!" you call.'), true);
+    assert.equal(isMentioned({ name: 'Brimstone Jr.' }, 'Brimstone Jr. sniffs.'), true);
+    assert.equal(isMentioned({ name: 'Zoë Quill' }, 'You wave at Zoë.'), true);
+    assert.equal(isMentioned({ name: 'Old Man Tim' }, 'Old trees creak.'), false);
 });
 
 test('repairs what thinking models send: cut-off JSON, raw line breaks, comments, chatter with braces', () => {
