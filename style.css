@@ -1464,6 +1464,79 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     color: #aaa;
 }
 
+/* Battle look for the messages of a fight. Readable chat font; only the frame changes. */
+.mes.vohad-battle-reply .mes_text,
+body.vohad-battle-box :where(#chat .mes.last_mes[is_user="false"]) .mes_text {
+    margin-top: 4px;
+    padding: 10px 14px;
+    border: 3px solid #fff;
+    background: #000;
+    color: #ececec;
+}
+
+/* The results become the last section of the same box. */
+.mes.vohad-battle-reply .mes_text:has(+ .vohad-results) {
+    border-bottom: 0;
+    padding-bottom: 8px;
+}
+
+.mes.vohad-battle-reply .vohad-results {
+    margin-top: 0;
+    padding: 8px 14px 10px;
+    border: 3px solid #fff;
+    border-top: 2px dashed #555;
+}
+
+/* Player commands during a fight: one slim line instead of a full chat bubble */
+.mes.vohad-battle-command {
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.mes.vohad-battle-command .mesAvatarWrapper,
+.mes.vohad-battle-command .timestamp {
+    display: none;
+}
+
+.mes.vohad-battle-command .ch_name {
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+.mes.vohad-battle-command .mes_text {
+    padding: 3px 10px;
+    border-left: 3px solid var(--vohad-yellow);
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.mes.vohad-battle-command .mes_text > p:first-child::before {
+    content: '▶ ';
+    color: var(--vohad-yellow);
+}
+
+@media (max-width: 700px) {
+    .mes.vohad-battle-reply .mes_text,
+    body.vohad-battle-box :where(#chat .mes.last_mes[is_user="false"]) .mes_text {
+        padding: 8px 10px;
+        border-width: 2px;
+    }
+
+    .mes.vohad-battle-reply .vohad-results {
+        padding: 6px 10px 8px;
+        border-width: 2px;
+        border-top-width: 2px;
+    }
+
+    .mes.vohad-battle-reply .mes_text:has(+ .vohad-results) {
+        border-bottom-width: 0;
+    }
+
+    /* Leave room for SillyTavern's swipe arrow on the last reply */
+    .mes.last_mes.vohad-battle-reply .vohad-results {
+        padding-right: 40px;
+    }
+}
+
 .vohad-state-popup {
     white-space: pre-wrap;
     text-align: left;

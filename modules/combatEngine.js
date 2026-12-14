@@ -15,6 +15,7 @@ export const ENGINE_DEFAULTS = {
     currency: 'G',
     sendOnClick: true,
     showResults: true,
+    battleBox: true,
     hudCollapsed: false,
     depth: 0,
     noGameOver: false,
@@ -87,7 +88,11 @@ function sendCommand(text, autoSend) {
 function draw() {
     const settings = engineSettings();
     const on = isOn();
-    renderMessageResults(latest?.events ?? new Map(), { enabled: on && settings.showResults });
+    renderMessageResults(latest?.events ?? new Map(), {
+        enabled: on && settings.showResults,
+        battle: on && settings.battleBox !== false ? latest?.battle : null,
+        inBattle: on && Boolean(latest?.state?.combat),
+    });
     renderHud(latest?.state, {
         enabled: on,
         collapsed: settings.hudCollapsed,
@@ -111,7 +116,7 @@ export function refreshEngine() {
         latest = null;
         setPrompt('');
         removeHud();
-        renderMessageResults(new Map(), { enabled: false });
+        renderMessageResults(new Map(), { enabled: false, battle: null, inBattle: false });
         return null;
     }
     latest = computeEngine();
