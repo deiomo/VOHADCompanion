@@ -110,19 +110,67 @@ export function normalizeUpdate(raw) {
     return empty ? null : update;
 }
 
+// Titles that start many names: "Lady" alone must never stand for "Lady Lunchroom".
+export const NAME_TITLES = new Set(['the', 'a', 'an', 'old', 'big', 'little', 'young', 'lady', 'lord', 'sir', 'dame', 'mr', 'mrs', 'ms', 'miss', 'mister', 'madam', 'dr', 'doctor', 'professor', 'prof', 'king', 'queen', 'prince', 'princess', 'captain', 'general', 'officer', 'guard', 'saint', 'st', 'uncle', 'aunt', 'grandma', 'grandpa',
+    // Words that start sentences, so a name beginning with one is never matched on it alone.
+    'you', 'and', 'but', 'her', 'his', 'its', 'not', 'now', 'yes', 'why', 'how', 'who', 'all', 'one', 'two', 'our', 'new', 'red', 'mad', 'sad', 'shy']);
+
+/** "Jimble" for "Jimble Pebblesworth": the first word of a longer name, when it can stand alone. */
+export function shortName(name) {
+    const words = String(name ?? '').trim().split(/\s+/);
+    if (words.length < 2) return '';
+    const first = words[0].replace(/[^\p{L}\p{N}'-]/gu, '');
+    return first.length >= 3 && !NAME_TITLES.has(first.toLowerCase()) ? first : '';
+}
+
+const isOneWord = (name) => !/\s/.test(String(name ?? '').trim());
+
 function findEntity(list, entity) {
     const keys = [norm(entity.name), norm(entity.nickname)].filter(Boolean);
     return list.find((item) => keys.includes(norm(item.name)) || (item.nickname && keys.includes(norm(item.nickname))));
 }
 
-function mergeEntities(list, entries, max, at) {
+/**
+ * The same NPC under a shorter or longer name: "Jimble" and "Jimble Pebblesworth". Only when
+ * exactly one NPC fits, so two Jimbles are never merged.
+ */
+function findByShortName(list, entity) {
+    if (isOneWord(entity.name)) {
+        const key = norm(entity.name);
+        const matches = list.filter((item) => norm(shortName(item.name)) === key);
+        return matches.length === 1 ? { found: matches[0], keepName: true } : null;
+    }
+    const short = norm(shortName(entity.name));
+    if (!short) return null;
+    const matches = list.filter((item) => isOneWord(item.name) && norm(item.name) === short);
+    const longer = list.filter((item) => norm(shortName(item.name)) === short);
+    return matches.length === 1 && !longer.length ? { found: matches[0], keepName: false } : null;
+}
+
+function mergeEntities(list, entries, max, at, { shortNames = false } = {}) {
     for (const entry of entries) {
         const found = findEntity(list, entry);
         if (found) {
             Object.assign(found, entry, { updatedAt: at });
-        } else {
-            list.push({ ...entry, updatedAt: at });
+            continue;
         }
+        const alias = shortNames ? findByShortName(list, entry) : null;
+        if (alias) {
+            const { found: known, keepName } = alias;
+            const oldName = known.name;
+            const { name, ...rest } = entry;
+            Object.assign(known, rest, { updatedAt: at });
+            if (keepName) {
+                // "Jimble" arrived for "Jimble Pebblesworth": keep the full name.
+                known.nickname ||= name;
+            } else {
+                // "Jimble Pebblesworth" arrived for "Jimble": take the full name.
+                known.name = name;
+                known.nickname ||= oldName;
+            }
+            continue;
+        }
+        list.push({ ...entry, updatedAt: at });
     }
     if (list.length > max) list.splice(0, list.length - max);
 }
@@ -132,7 +180,7 @@ export function applyUpdate(world, update, at = 0) {
     if (!update) return world;
     if (update.scene) world.scene = { ...(world.scene ?? {}), ...update.scene };
     if (update.alife) world.alife = { ...(world.alife ?? {}), ...update.alife };
-    mergeEntities(world.npcs, update.npcs ?? [], MAX_ENTRIES.npcs, at);
+    mergeEntities(world.npcs, update.npcs ?? [], MAX_ENTRIES.npcs, at, { shortNames: true });
     mergeEntities(world.locations, update.locations ?? [], MAX_ENTRIES.locations, at);
     mergeEntities(world.news, update.news ?? [], MAX_ENTRIES.news, at);
     return world;

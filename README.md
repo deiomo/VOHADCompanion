@@ -29,7 +29,7 @@ If your browser blocks autoplay, tap **Play Battle Music** in the floating audio
 The combat engine moves VOHAD's game rules out of the AI and into the extension. The AI still writes the story and judges how well your actions and defenses work; the engine does all the numbers, so HP, MERCY and items can't drift.
 
 **Setup**
-1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The classic preset does not write engine tags.
+1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The **VOHAD v4 Standalone Basic** preset does not write engine tags.
 2. Open **Extensions → VOHAD Companion → Combat Engine** and tick **Enable combat engine**.
 3. Optional: set the starting max HP and currency name, and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
@@ -74,9 +74,10 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 - After a story reply, the extension sends the last few messages and the current trackers to the tracker model, which answers with a small JSON update. The update is saved on that message, so swipes, edits and deleted messages roll the trackers back correctly, and each swipe keeps its own.
 - A scene bar above the chat box shows the location, region, date, time, weather and Safe/Dangerous zone. **World ▸** opens the nearby NPCs, tasks, GM notes (folded, as they may spoil things) and world activity. **Codex** lists every NPC, location and news item with search.
 - Before each story reply, the story model gets a short `[VOHAD WORLD]` block with the scene, world activity and the sheets of NPCs who are present. Known NPCs and places named in your message or the last reply get their sheets too, so a returning character is in character from their first line. If an update is still running when you send, the reply waits for it (up to 2 minutes; this can be turned off).
-- Updates pause during battles and the bar hides while the battle HUD is up.
+- During battles, updates pause, the bar hides behind the battle HUD, and the story model gets a short block (scene, NPCs present and the place) since the engine block carries the fight.
+- An NPC the tracker calls by a short name one turn and a full name the next ("Jimble" / "Jimble Pebblesworth") stays one codex entry, with the short name as nickname. Two NPCs sharing a first name are never merged.
 - Sheets the story model still writes (older chats, or a model that writes them anyway) are read too, leniently: `-` bullets, missing lines and reordered fields are fine.
 - `/vohad-world update`, `/vohad-world codex` and `/vohad-world state` work from the chat box or Quick Replies.
 
-**Cost:** one extra call per update. It reads the tracker instructions, the current trackers and the last 6 messages (adjustable), roughly 2–4k tokens, and writes up to 1500 tokens.
+**Cost:** one extra call per update. It reads the tracker instructions, the current trackers and the last 6 messages (adjustable), roughly 2–4k tokens, and writes up to 4000 tokens (adjustable). Thinking models (GLM, DeepSeek R1, …) spend part of that on thinking; if updates fail, raise it, or use a model without thinking. A reply cut off by the limit is repaired and the complete part kept, and **See reply** next to an error shows what the tracker model sent.
 

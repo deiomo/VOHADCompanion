@@ -177,3 +177,53 @@ test('repairs what thinking models send: cut-off JSON, raw line breaks, comments
     assert.equal(readTrackerReply('I cannot help with that.').update, null);
     assert.equal(readTrackerReply('{"scene": {"loca').update, null, 'nothing usable left after the cut');
 });
+
+test('the same NPC under a short and a full name is one codex entry', () => {
+    const npcs = (...updates) => {
+        const world = createWorld();
+        updates.forEach((npcList, at) => applyUpdate(world, { npcs: npcList }, at));
+        return world.npcs.map(({ updatedAt, ...npc }) => npc);
+    };
+    // Short name after the full one: the full name stays, the short one becomes the nickname.
+    assert.deepEqual(npcs([{ name: 'Jimble Pebblesworth', psychology: 'rules' }], [{ name: 'Jimble', traits: 'stern' }]),
+        [{ name: 'Jimble Pebblesworth', psychology: 'rules', traits: 'stern', nickname: 'Jimble' }]);
+    // Full name after the short one: the entry takes the full name.
+    assert.deepEqual(npcs([{ name: 'Jimble', traits: 'stern' }], [{ name: 'Jimble Pebblesworth', psychology: 'rules' }]),
+        [{ name: 'Jimble Pebblesworth', traits: 'stern', psychology: 'rules', nickname: 'Jimble' }]);
+    // An existing nickname is kept.
+    assert.deepEqual(npcs([{ name: 'Jimble Pebblesworth', nickname: 'Rocky' }], [{ name: 'Jimble', traits: 'stern' }]),
+        [{ name: 'Jimble Pebblesworth', nickname: 'Rocky', traits: 'stern' }]);
+    // Never merged: two NPCs share the first name, titles, different names, two full names.
+    assert.equal(npcs([{ name: 'Jimble Pebblesworth' }, { name: 'Jimble Rockford' }], [{ name: 'Jimble' }]).length, 3);
+    assert.deepEqual(npcs([{ name: 'Jimble' }], [{ name: 'Jimble Rockford' }], [{ name: 'Jimble Pebblesworth' }]).map((npc) => npc.name),
+        ['Jimble Rockford', 'Jimble Pebblesworth']);
+    assert.equal(npcs([{ name: 'Lady Lunchroom' }], [{ name: 'Lady' }]).length, 2);
+    assert.equal(npcs([{ name: 'Jimble Pebblesworth' }], [{ name: 'Jim' }]).length, 2);
+    assert.equal(npcs([{ name: 'Jimble Pebblesworth' }], [{ name: 'Jimble Rockford' }]).length, 2);
+    // Places keep exact matching: "Market" is not "Mossy Market".
+    const world = createWorld();
+    applyUpdate(world, { locations: [{ name: 'Mossy Market' }] }, 0);
+    applyUpdate(world, { locations: [{ name: 'Mossy' }] }, 1);
+    assert.equal(world.locations.length, 2);
+});
+
+test('during a battle the world block is short: scene, NPCs present and the place', () => {
+    const world = createWorld();
+    applyUpdate(world, parseTrackerReply(JSON.stringify({
+        scene: { region: 'Vale', location: 'Mossy Market', date: 'Day 1', time: 'Morning', weather: 'Drizzle', zone: 'Dangerous', npcs: ['Jimble'], tasks: ['Get past'], ooc: 'secret plan' },
+        alife: { offline: ['Bram — bakery — baking'] },
+        npcs: [{ name: 'Jimble Pebblesworth', psychology: 'rule-obsessed' }, { name: 'Bram', traits: 'gruff' }],
+        locations: [{ name: 'Mossy Market', layout: 'stalls', atmosphere: 'busy' }, { name: 'Crumb Bakery' }],
+        news: [{ name: 'Stolen pass', event: 'gone' }],
+    })));
+    const full = buildWorldPrompt(world);
+    const battle = buildWorldPrompt(world, { battle: true });
+    assert.match(battle, /^\[VOHAD WORLD \(short, during battle\)/);
+    assert.match(battle, /Scene: Vale › Mossy Market \| Morning \| Drizzle$/m);
+    assert.match(battle, /NPCs present:\n- Jimble Pebblesworth: rule-obsessed/);
+    assert.match(battle, /This place: stalls; busy/);
+    for (const gone of [/Tasks/, /GM notes/, /A-Life/, /Other known NPCs/, /Known locations/, /Recent news/]) assert.doesNotMatch(battle, gone);
+    assert.ok(battle.length < full.length / 2 + 120, `${battle.length} vs ${full.length}`);
+    // "Jimble" in the scene finds "Jimble Pebblesworth" even with no nickname saved.
+    assert.match(full, /NPCs present:\n- Jimble Pebblesworth/);
+});
