@@ -4,7 +4,8 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
+import { WORLD_DEFAULTS, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
 
@@ -51,6 +52,7 @@ const DEFAULT_SETTINGS = {
         resultEffects: true,
     },
     engine: { ...ENGINE_DEFAULTS },
+    world: { ...WORLD_DEFAULTS },
 };
 
 const IDLE_STATE = {
@@ -134,14 +136,27 @@ function readCombatState() {
     return refreshEngine() ?? parseCombatStateFromChat();
 }
 
-function evaluateState() {
-    return applyState(readCombatState());
+async function evaluateState() {
+    await applyState(readCombatState());
+    refreshWorld();
 }
 
-function restoreState() {
+async function restoreState() {
     const state = readCombatState();
     // Revisiting chat history restores the ongoing effects without replaying cues.
-    return applyState(state, state);
+    await applyState(state, state);
+    refreshWorld();
+}
+
+/** The manifest's generate_interceptor: the engine block, then the world block. */
+async function vohadInterceptor(...args) {
+    for (const step of [engineInterceptor, worldInterceptor]) {
+        try {
+            await step(...args);
+        } catch (error) {
+            console.error('[VOHAD Companion] Prompt step failed.', error);
+        }
+    }
 }
 
 async function handleChatChanged() {
@@ -212,6 +227,32 @@ function bindProfileDropdowns(settings) {
         });
     }
 
+    refresh();
+    eventSource.on(event_types.APP_READY, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_CREATED, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_UPDATED, refresh);
+    eventSource.on(event_types.CONNECTION_PROFILE_DELETED, refresh);
+}
+
+function bindWorldProfileDropdown(settings) {
+    const dropdown = document.getElementById('vohad_world_profile');
+    if (!dropdown) return;
+    const refresh = () => {
+        const profiles = [...getConnectionProfiles()].sort((a, b) => a.name.localeCompare(b.name));
+        const same = new Option('Same as the chat (current connection)', '');
+        dropdown.replaceChildren(same, ...profiles.map((profile) => new Option(profile.name, profile.id)));
+        const exists = profiles.some((profile) => profile.id === settings.world.profile);
+        if (settings.world.profile && !exists) {
+            const missing = new Option('Missing profile (pick another)', settings.world.profile);
+            missing.disabled = true;
+            dropdown.append(missing);
+        }
+        dropdown.value = settings.world.profile ?? '';
+    };
+    dropdown.addEventListener('change', () => {
+        settings.world.profile = dropdown.value;
+        saveSettingsDebounced();
+    });
     refresh();
     eventSource.on(event_types.APP_READY, refresh);
     eventSource.on(event_types.CONNECTION_PROFILE_CREATED, refresh);
@@ -323,11 +364,29 @@ function bindSettingsUI() {
     bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
     bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
+
+    // World trackers
+    const clampInt = (value, min, max, fallback) => {
+        const number = parseInt(value, 10);
+        return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+    };
+    bindCheckbox('#vohad_world_enabled', () => settings.world.enabled, (v) => { settings.world.enabled = v; }, refreshWorld);
+    bindInput('#vohad_world_frequency', () => settings.world.frequency, (v) => { settings.world.frequency = clampInt(v, 0, 50, WORLD_DEFAULTS.frequency); }, refreshWorld);
+    bindWorldProfileDropdown(settings);
+    bindInput('#vohad_world_context', () => settings.world.contextMessages, (v) => { settings.world.contextMessages = clampInt(v, 1, 30, WORLD_DEFAULTS.contextMessages); });
+    bindInput('#vohad_world_tokens', () => settings.world.maxTokens, (v) => { settings.world.maxTokens = clampInt(v, 200, 8000, WORLD_DEFAULTS.maxTokens); });
+    bindCheckbox('#vohad_world_inject', () => settings.world.injectPrompt, (v) => { settings.world.injectPrompt = v; }, refreshWorld);
+    bindInput('#vohad_world_depth', () => settings.world.depth, (v) => { settings.world.depth = clampInt(v, 0, 10, WORLD_DEFAULTS.depth); }, refreshWorld);
+    bindCheckbox('#vohad_world_wait', () => settings.world.waitForUpdate, (v) => { settings.world.waitForUpdate = v; });
+    bindCheckbox('#vohad_world_sheets', () => settings.world.readSheets, (v) => { settings.world.readSheets = v; }, refreshWorld);
+    bindCheckbox('#vohad_world_bar', () => settings.world.showBar, (v) => { settings.world.showBar = v; }, refreshWorld);
 }
 
 async function init() {
     getSettings();
     initEngine(getSettings);
+    initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
+    globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();
 
     try {
@@ -345,6 +404,7 @@ async function init() {
     }
 
     eventSource.on(event_types.MESSAGE_RECEIVED, evaluateState);
+    eventSource.on(event_types.MESSAGE_RECEIVED, onWorldMessageReceived);
     eventSource.on(event_types.MESSAGE_SWIPED, evaluateState);
     eventSource.on(event_types.MESSAGE_DELETED, restoreState);
     eventSource.on(event_types.CHAT_CHANGED, handleChatChanged);

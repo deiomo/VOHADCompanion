@@ -1126,3 +1126,255 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
         transition: none !important;
     }
 }
+
+/* World trackers: scene bar */
+#vohad-world {
+    --vohad-mint: #8df3c7;
+    --vohad-yellow: #ffe14d;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 40vh;
+    max-height: 40dvh;
+    overflow-y: auto;
+    margin: 0 0 4px;
+    padding: 6px 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    background: var(--SmartThemeBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+    font-size: 0.9em;
+}
+
+#vohad-world button {
+    font: inherit;
+    cursor: pointer;
+}
+
+#vohad-world button:disabled {
+    opacity: 0.45;
+    cursor: wait;
+}
+
+.vohad-world-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.vohad-world-where {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.vohad-world-location {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.vohad-world-region,
+.vohad-world-meta {
+    opacity: 0.8;
+}
+
+.vohad-world-zone {
+    padding: 0 6px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+}
+
+.vohad-world-zone[data-zone="safe"] {
+    color: var(--vohad-mint);
+}
+
+.vohad-world-zone[data-zone="danger"] {
+    color: #ff7e8c;
+}
+
+.vohad-world-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.vohad-world-btn {
+    min-height: 32px;
+    min-width: 32px;
+    padding: 2px 10px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+}
+
+.vohad-world-btn:hover,
+.vohad-world-btn:focus-visible {
+    border-color: var(--vohad-yellow);
+    color: var(--vohad-yellow);
+}
+
+.vohad-world-status {
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+.vohad-world-status.is-busy {
+    color: var(--vohad-yellow);
+    opacity: 1;
+}
+
+.vohad-world-status.is-error,
+.vohad-world-error {
+    color: #ff7e8c;
+    opacity: 1;
+}
+
+.vohad-world-error {
+    font-size: 0.85em;
+}
+
+.vohad-world-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--SmartThemeBorderColor);
+}
+
+.vohad-world-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 6px 12px;
+}
+
+.vohad-world-grid-2 {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.vohad-world-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.vohad-world-label,
+.vohad-world-heading {
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--vohad-mint, #8df3c7);
+}
+
+.vohad-world-value {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.vohad-world-list {
+    margin: 0;
+    padding-left: 1.2em;
+}
+
+.vohad-world-ooc summary {
+    cursor: pointer;
+    font-size: 0.8em;
+    letter-spacing: 0.06em;
+    opacity: 0.8;
+}
+
+/* World trackers: codex popup */
+.vohad-codex {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 60vh;
+    text-align: left;
+}
+
+.vohad-codex-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vohad-codex-tab,
+.vohad-codex-item {
+    min-height: 36px;
+    padding: 4px 10px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.vohad-codex-tab.is-selected,
+.vohad-codex-item.is-selected,
+.vohad-codex-tab:hover,
+.vohad-codex-item:hover,
+.vohad-codex-tab:focus-visible,
+.vohad-codex-item:focus-visible {
+    border-color: #ffe14d;
+    color: #ffe14d;
+}
+
+.vohad-codex-body {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) 2.5fr;
+    gap: 12px;
+    min-height: 0;
+}
+
+.vohad-codex-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.vohad-codex-item {
+    border-left-width: 4px;
+}
+
+.vohad-codex-pane {
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.vohad-codex-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.vohad-codex-title {
+    padding-left: 8px;
+    border-left: 4px solid #8df3c7;
+    font-size: 1.3em;
+    font-weight: 700;
+}
+
+.vohad-codex-sub {
+    opacity: 0.8;
+}
+
+@media (max-width: 700px) {
+    .vohad-codex-body {
+        grid-template-columns: 1fr;
+    }
+
+    .vohad-codex-list {
+        max-height: 25vh;
+    }
+}
