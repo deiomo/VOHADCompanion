@@ -803,6 +803,9 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     background: var(--SmartThemeBlurTintColor);
     color: var(--SmartThemeBodyColor);
     font-size: 0.9em;
+    /* #form_sheld sets nowrap; long names and descriptions must wrap. */
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 #vohad-hud button {
@@ -1144,6 +1147,10 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     background: var(--SmartThemeBlurTintColor);
     color: var(--SmartThemeBodyColor);
     font-size: 0.9em;
+    /* #form_sheld sets nowrap; long tracker entries must wrap. */
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overflow-x: hidden;
 }
 
 #vohad-world button {
@@ -1281,6 +1288,7 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
 .vohad-world-list {
     margin: 0;
     padding-left: 1.2em;
+    min-width: 0;
 }
 
 .vohad-world-ooc summary {
@@ -1377,4 +1385,23 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
     .vohad-codex-list {
         max-height: 25vh;
     }
+}
+
+.vohad-world-reply-btn {
+    min-height: 28px;
+    margin-left: 4px;
+}
+
+.vohad-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.vohad-reply-text {
+    max-height: 35vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }

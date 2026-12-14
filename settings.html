@@ -169,8 +169,9 @@
             </div>
             <div class="vohad-field-row">
                 <label for="vohad_world_tokens">Max tracker reply length (tokens)</label>
-                <input id="vohad_world_tokens" type="number" min="200" max="8000" class="text_pole" />
+                <input id="vohad_world_tokens" type="number" min="200" max="16000" class="text_pole" />
             </div>
+            <p class="vohad-sublabel">Thinking models (GLM, DeepSeek R1, …) spend part of this on thinking, so give them 4000 or more.</p>
             <label class="checkbox_label">
                 <input id="vohad_world_inject" type="checkbox" />
                 <span>Tell the story AI the current trackers</span>

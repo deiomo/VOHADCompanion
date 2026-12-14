@@ -4,9 +4,9 @@
 
 import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
-import { makeStored, parseTrackerReply, replayWorld, storedUpdate, storyText } from './trackers/core.js';
+import { makeStored, readTrackerReply, replayWorld, storedUpdate, storyText } from './trackers/core.js';
 import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
-import { openCodex, removeWorldBar, renderWorldBar } from './worldUi.js';
+import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
 import { getConnectionProfiles } from './profileSwitcher.js';
 
 const PROMPT_KEY = 'vohad_world_state';
@@ -17,7 +17,7 @@ export const WORLD_DEFAULTS = {
     frequency: 1,
     profile: '',
     contextMessages: 6,
-    maxTokens: 1500,
+    maxTokens: 4000,
     injectPrompt: true,
     depth: 1,
     readSheets: true,
@@ -31,6 +31,7 @@ let isInCombat = () => false;
 let pending = null;
 let status = { kind: 'idle', text: '' };
 let latest = null;
+let lastReply = null;
 let drawTimer = null;
 const sheetCache = new WeakMap();
 
@@ -90,6 +91,7 @@ function draw() {
         },
         onUpdate: () => updateWorldNow(),
         onCodex: () => latest && openCodex(latest.world),
+        onShowReply: lastReply ? () => openReply(lastReply) : null,
     });
 }
 
@@ -111,10 +113,11 @@ export function refreshWorld() {
     scheduleDraw();
 }
 
+/** Sends the tracker request. Returns the reply and, for thinking models, the reasoning. */
 async function requestTrackers(messages) {
     const settings = worldSettings();
     const context = getContext();
-    const maxTokens = Math.max(200, Math.min(8000, Number(settings.maxTokens) || WORLD_DEFAULTS.maxTokens));
+    const maxTokens = Math.max(200, Math.min(16000, Number(settings.maxTokens) || WORLD_DEFAULTS.maxTokens));
     if (settings.profile) {
         if (!getConnectionProfiles().some((profile) => profile.id === settings.profile)) {
             throw new Error('The tracker connection profile no longer exists. Pick another one in the settings.');
@@ -122,9 +125,32 @@ async function requestTrackers(messages) {
         const result = await context.ConnectionManagerRequestService.sendRequest(settings.profile, messages, maxTokens, {
             stream: false, extractData: true, includePreset: true,
         });
-        return typeof result === 'string' ? result : result?.content ?? '';
+        if (typeof result === 'string') return { content: result, reasoning: '' };
+        return { content: result?.content ?? '', reasoning: result?.reasoning ?? '' };
     }
-    return context.generateRaw({ prompt: messages, responseLength: maxTokens, trimNames: false });
+    try {
+        return { content: await context.generateRaw({ prompt: messages, responseLength: maxTokens, trimNames: false }), reasoning: '' };
+    } catch (error) {
+        // generateRaw throws when the model returned only thinking.
+        if (/no message generated/i.test(error?.message ?? '')) return { content: '', reasoning: '' };
+        throw error;
+    }
+}
+
+/** Reads the reply, falling back to the thinking text, and explains what went wrong. */
+function readReply({ content, reasoning }) {
+    const fromContent = readTrackerReply(content);
+    if (fromContent.update) return fromContent;
+    const fromReasoning = readTrackerReply(reasoning);
+    if (fromReasoning.update) return fromReasoning;
+    const tokens = 'raise "Max tracker reply length" in the World Trackers settings';
+    if (!String(content ?? '').trim()) {
+        throw new Error(String(reasoning ?? '').trim()
+            ? `The tracker AI used its whole budget on thinking and never answered. ${tokens[0].toUpperCase()}${tokens.slice(1)}, or turn its reasoning off.`
+            : `The tracker AI sent an empty reply. If it is a thinking model, ${tokens}.`);
+    }
+    if (fromContent.hadJson) throw new Error(`The tracker AI's JSON was cut off or broken beyond repair. Try again, or ${tokens}.`);
+    throw new Error('The tracker AI did not reply with JSON. A different model may follow the format better.');
 }
 
 /** Runs one tracker call for the AI message at `index`. Only one runs at a time. */
@@ -137,6 +163,7 @@ function runUpdate(index) {
         const message = chat[index];
         if (!message || message.is_user || message.is_system) return;
         const textBefore = message.mes;
+        lastReply = null;
         setStatus('busy', 'Updating trackers…');
         try {
             const { world } = compute(index, index);
@@ -146,11 +173,9 @@ function runUpdate(index) {
                 .map((m) => ({ name: m.is_user ? (context.name1 || 'Player') : (m.name || context.name2 || 'GM'), text: storyText(m.mes) }))
                 .filter((entry) => entry.text);
             const reply = await requestTrackers(buildTrackerRequest(world, recent));
-            const update = parseTrackerReply(reply);
-            if (!update) {
-                console.warn('[VOHAD Companion] Tracker reply without readable JSON:', reply);
-                throw new Error('The tracker AI did not reply with readable JSON.');
-            }
+            lastReply = reply;
+            const { update, truncated } = readReply(reply);
+            if (truncated) console.info('[VOHAD Companion] The tracker reply was cut off; kept what was complete.');
             const now = getContext();
             if (now.getCurrentChatId?.() !== chatId || now.chat?.[index] !== message || message.mes !== textBefore) {
                 setStatus('idle');
@@ -163,7 +188,7 @@ function runUpdate(index) {
             await now.saveChat();
             setStatus('idle');
         } catch (error) {
-            console.error('[VOHAD Companion] Tracker update failed.', error);
+            console.error('[VOHAD Companion] Tracker update failed.', error, lastReply);
             const reason = error?.cause?.message ?? error?.message ?? 'Unknown error';
             setStatus('error', `Tracker update failed: ${reason}`);
         }
@@ -255,6 +280,13 @@ function registerCommand() {
 
 export function initWorld(getSettings, { inCombat }) {
     getSettingsRef = getSettings;
+    // 1.2.0 allowed 1500 tokens, too little for thinking models: move that default up once.
+    const world = getSettings().world;
+    if (world && world.tokenDefaults !== 2) {
+        if (Number(world.maxTokens) === 1500) world.maxTokens = WORLD_DEFAULTS.maxTokens;
+        world.tokenDefaults = 2;
+        getContext().saveSettingsDebounced();
+    }
     isInCombat = inCombat;
     try {
         registerCommand();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, replayWorld, storyText } from '../modules/trackers/core.js';
+import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, readTrackerReply, replayWorld, storyText } from '../modules/trackers/core.js';
 import { buildTrackerRequest, buildWorldPrompt } from '../modules/trackers/prompt.js';
 
 const ai = (mes, extra) => ({ mes, is_user: false, extra });
@@ -125,4 +125,24 @@ test('prompts: the tracker request lists what is known, the world block is short
     assert.match(block, /This place: warm and creaky/);
     assert.match(block, /\[Rumour\] Mill fire/);
     assert.equal(buildWorldPrompt(createWorld()), '');
+});
+
+test('repairs what thinking models send: cut-off JSON, raw line breaks, comments, chatter with braces', () => {
+    const full = JSON.stringify({
+        scene: { location: 'Inn', time: 'Night', npcs: ['Ada'] },
+        npcs: [{ name: 'Ada', psychology: 'anxious' }, { name: 'Bram', traits: 'gruff and loud' }],
+    });
+    const cut = readTrackerReply(full.slice(0, full.indexOf('gruff') + 3));
+    assert.equal(cut.truncated, true);
+    assert.equal(cut.update.scene.location, 'Inn');
+    assert.ok(cut.update.npcs.some((npc) => npc.name === 'Ada'));
+
+    const messy = 'Thinking about {the scene} first.</think>\nOkay! {\n  // the scene\n  "scene": {"location": "Old\nMill", "ooc": "line one\nline two",},\n}';
+    const read = readTrackerReply(messy);
+    assert.equal(read.update.scene.location, 'Old Mill');
+    assert.equal(read.truncated, false);
+
+    assert.equal(readTrackerReply('').hadJson, false);
+    assert.equal(readTrackerReply('I cannot help with that.').update, null);
+    assert.equal(readTrackerReply('{"scene": {"loca').update, null, 'nothing usable left after the cut');
 });
