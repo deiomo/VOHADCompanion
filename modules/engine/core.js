@@ -107,7 +107,7 @@ const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, 
 // ---------- state ----------
 
 function makeMember(name, maxHp, pc = false) {
-    return { name, hp: maxHp, maxHp, statuses: {}, downed: false, pc };
+    return { name, hp: maxHp, maxHp, lvBonus: 0, statuses: {}, downed: false, pc };
 }
 
 export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, currency = R.DEFAULT_CURRENCY, noGameOver = false } = {}) {
@@ -204,6 +204,7 @@ function addKills(state, count, events) {
     const change = R.HP_PER_LV * (after - before);
     for (const member of state.party) {
         member.maxHp = Math.max(1, member.maxHp + change);
+        member.lvBonus = Math.max(0, (member.lvBonus ?? 0) + change);
         member.hp = member.downed ? 0 : clamp(member.hp + change, 1, member.maxHp);
     }
     say(events, 'bad', `LV ${after > before ? 'increased' : 'set'} to ${after}. Max HP ${change > 0 ? '+' : ''}${change}.`);
@@ -213,7 +214,7 @@ function addKills(state, count, events) {
 
 function enemyMaxHp(state, cls, entry, rng) {
     const [min, max] = R.ENEMY_HP[cls];
-    const scale = 1 + 0.25 * (getLv(state) - 1);
+    const scale = 1 + R.ENEMY_GROWTH_PER_LV[cls].hp * (getLv(state) - 1);
     const size = R.ENEMY_SIZE[String(entry?.size ?? '').toLowerCase()] ?? 1;
     const lo = Math.round(min * scale * size);
     const hi = Math.round(max * scale * size);
@@ -348,7 +349,7 @@ function doFight(state, data, rng, events) {
     const target = pickTarget(state, data.target, events, 'FIGHT');
     if (target) {
         const verdict = R.normalizeVerdict(data.verdict, R.FIGHT_VERDICTS, 'hit');
-        let damage = (rollInt(rng, 1, 6) + R.fightPower(getLv(state))) * R.FIGHT_VERDICTS[verdict];
+        let damage = (rollInt(rng, 1, 6) + R.fightPower(getLv(state), actor.pc)) * R.FIGHT_VERDICTS[verdict];
         if (damage > 0 && hasStatus(actor, 'INSPIRED')) { damage *= 1.5; useUp(actor, 'INSPIRED'); }
         if (hasStatus(actor, 'RATTLED')) damage *= 0.75;
         if (hasStatus(actor, 'EXHAUSTED')) damage *= 0.75;
@@ -566,6 +567,7 @@ function doAttack(state, data, rng, events) {
     if (!targets.length) return;
 
     let power = R.ATTACK_POWER[combat.cls] * (all && targets.length > 1 ? 0.75 : 1);
+    power *= 1 + R.ENEMY_GROWTH_PER_LV[combat.cls].attack * (getLv(state) - 1);
     if (hasStatus(attacker, 'TIRED')) power *= 0.75;
     if (hasStatus(attacker, 'ENRAGED')) power *= 1.25;
     if (hasStatus(attacker, 'GUARDED')) power *= 0.5;
@@ -574,7 +576,8 @@ function doAttack(state, data, rng, events) {
     const name = cleanText(data.name ?? data.attack, 50) || 'Attack';
     const hits = targets.map((member) => ({
         name: member.name,
-        damage: Math.max(1, Math.round(member.maxHp * power * (0.8 + rng() * 0.4))),
+        // Based on max HP before LV bonuses, so the HP that LV adds is real protection.
+        damage: Math.max(1, Math.round(Math.max(1, member.maxHp - (member.lvBonus ?? 0)) * power * (0.8 + rng() * 0.4))),
     }));
     combat.attacks.push({ attacker: attacker.name, name, hits });
     combat.phase = 'defense';
