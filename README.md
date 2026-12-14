@@ -84,6 +84,6 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 
 ## Look
 
-The battle HUD, results and (by default) the scene bar and codex use a retro pixel style: black boxes with white frames, command buttons with small pixel icons, and `* choice` option lists where a red pixel heart marks the command or option you're on. Spareable enemies show in yellow. Turn off **Pixel style for the scene bar and codex** in the World Trackers settings to have those follow your SillyTavern theme instead.
+The battle HUD, results and (by default) the scene bar and codex use a retro pixel style: black boxes with white frames, command buttons with small pixel icons, and `* choice` option lists where a red pixel heart marks the command or option you're on. Spareable enemies show in yellow. During a battle the background beside the chat fades to black while the chat keeps its colour (**Black backdrop beside the chat during battles** in the visual effects settings). Turn off **Pixel style for the scene bar and codex** in the World Trackers settings to have those follow your SillyTavern theme instead.
 
 The icons are original. Fonts: [VT323](https://fonts.google.com/specimen/VT323) and [Silkscreen](https://fonts.google.com/specimen/Silkscreen), bundled in `fonts/` under the SIL Open Font License (see `fonts/OFL-*.txt`).

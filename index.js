@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS = {
         defenseShake: true,
         ambientOverlays: true,
         resultEffects: true,
+        blackSides: true,
     },
     engine: { ...ENGINE_DEFAULTS },
     world: { ...WORLD_DEFAULTS },
@@ -355,6 +356,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_fx_shake', () => settings.visualFx.defenseShake, (v) => { settings.visualFx.defenseShake = v; });
     bindCheckbox('#vohad_fx_ambient', () => settings.visualFx.ambientOverlays, (v) => { settings.visualFx.ambientOverlays = v; }, evaluateState);
     bindCheckbox('#vohad_fx_result', () => settings.visualFx.resultEffects, (v) => { settings.visualFx.resultEffects = v; });
+    bindCheckbox('#vohad_fx_sides', () => settings.visualFx.blackSides, (v) => { settings.visualFx.blackSides = v; }, evaluateState);
 
     // Combat engine
     bindCheckbox('#vohad_engine_enabled', () => settings.engine.enabled, (v) => { settings.engine.enabled = v; }, handleChatChanged);
