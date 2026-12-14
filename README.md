@@ -81,3 +81,9 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 
 **Cost:** one extra call per update. It reads the tracker instructions, the current trackers and the last 6 messages (adjustable), roughly 2–4k tokens, and writes up to 4000 tokens (adjustable). Thinking models (GLM, DeepSeek R1, …) spend part of that on thinking; if updates fail, raise it, or use a model without thinking. A reply cut off by the limit is repaired and the complete part kept, and **See reply** next to an error shows what the tracker model sent.
 
+
+## Look
+
+The battle HUD, results and (by default) the scene bar and codex use a retro pixel style: black boxes with white frames, command buttons with small pixel icons, and `* choice` option lists where a red pixel heart marks the command or option you're on. Spareable enemies show in yellow. Turn off **Pixel style for the scene bar and codex** in the World Trackers settings to have those follow your SillyTavern theme instead.
+
+The icons are original. Fonts: [VT323](https://fonts.google.com/specimen/VT323) and [Silkscreen](https://fonts.google.com/specimen/Silkscreen), bundled in `fonts/` under the SIL Open Font License (see `fonts/OFL-*.txt`).
