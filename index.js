@@ -380,6 +380,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_world_wait', () => settings.world.waitForUpdate, (v) => { settings.world.waitForUpdate = v; });
     bindCheckbox('#vohad_world_sheets', () => settings.world.readSheets, (v) => { settings.world.readSheets = v; }, refreshWorld);
     bindCheckbox('#vohad_world_bar', () => settings.world.showBar, (v) => { settings.world.showBar = v; }, refreshWorld);
+    bindCheckbox('#vohad_world_pixel', () => settings.world.pixelStyle, (v) => { settings.world.pixelStyle = v; }, refreshWorld);
 }
 
 async function init() {

@@ -23,6 +23,7 @@ export const WORLD_DEFAULTS = {
     readSheets: true,
     waitForUpdate: true,
     showBar: true,
+    pixelStyle: true,
     barOpen: false,
 };
 
@@ -87,6 +88,7 @@ function nextUpdateText(repliesSince) {
 
 function draw() {
     const settings = worldSettings();
+    document.body.classList.toggle('vohad-pixel-world', settings.pixelStyle !== false);
     if (!isOn()) {
         removeWorldBar();
         return;

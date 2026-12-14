@@ -2,6 +2,7 @@
 // Everything is built with DOM calls and textContent: names come from the AI.
 
 import { activeEnemies, currentActor, getLv, waitingMembers } from './engine/core.js';
+import { hasIcon, pixelSvg } from './pixelIcons.js';
 
 const HUD_ID = 'vohad-hud';
 const ui = { menu: null, turnKey: null, detailsOpen: false };
@@ -19,6 +20,35 @@ function button(label, className, onClick, { disabled = false, title = '' } = {}
     node.disabled = disabled;
     if (title) node.title = title;
     node.addEventListener('click', onClick);
+    return node;
+}
+
+/** The pixel heart that marks the chosen command or option. */
+function heart() {
+    const node = el('span', 'vohad-heart');
+    node.innerHTML = pixelSvg('HEART');
+    return node;
+}
+
+/** A big command (FIGHT, ACT…): pixel icon, swapped for the heart while chosen or hovered. */
+function commandButton(label, className, onClick, options = {}, icon = label) {
+    const node = button('', `vohad-menu-btn ${className}`.trim(), onClick, options);
+    if (hasIcon(icon)) {
+        const ico = el('span', 'vohad-ico');
+        ico.innerHTML = pixelSvg(icon);
+        node.append(ico, heart());
+    }
+    node.append(el('span', 'vohad-menu-label', label));
+    node.setAttribute('aria-label', label);
+    return node;
+}
+
+/** A menu choice written like "* Compliment the sash"; the heart replaces the star. */
+function optionButton(label, onClick, { className = '', ...options } = {}) {
+    const node = button('', `vohad-option ${className}`.trim(), onClick, options);
+    const mark = el('span', 'vohad-opt-mark');
+    mark.append(el('span', 'vohad-opt-star', '*'), heart());
+    node.append(mark, el('span', 'vohad-opt-label', label));
     return node;
 }
 
@@ -69,7 +99,8 @@ function renderDetails(state) {
 function enemyRow(enemy, cls) {
     const row = el('div', `vohad-enemy vohad-enemy-${enemy.state}`);
     const head = el('div', 'vohad-enemy-head');
-    head.append(el('span', 'vohad-name', enemy.name));
+    const spareable = enemy.state === 'active' && cls !== 'CLIMAX BATTLE' && enemy.mercy >= 100;
+    head.append(el('span', `vohad-name${spareable ? ' is-spareable' : ''}`, enemy.name));
     const tag = enemy.state !== 'active' ? enemy.state.toUpperCase()
         : cls === 'CLIMAX BATTLE' ? 'NO MERCY' : enemy.mercy >= 100 ? 'SPAREABLE' : '';
     if (tag) head.append(el('span', 'vohad-enemy-tag', tag));
@@ -116,7 +147,7 @@ function optionRow(title, buttons) {
 }
 
 function menuToggle(name) {
-    const node = button(name, 'vohad-menu-btn', () => {
+    const node = commandButton(name, '', () => {
         ui.menu = ui.menu === name ? null : name;
         refreshHud();
     });
@@ -134,14 +165,14 @@ function envPanel(env, prefix, send, ideas = []) {
     for (const [title, list] of rows) {
         if (!list?.length) continue;
         shown++;
-        box.append(optionRow(title, list.map((entry) => button(entry, 'vohad-option vohad-env-option', () => send(text(`ENV (${entry}): `), false), { title: 'Describe how you use it, then send' }))));
+        box.append(optionRow(title, list.map((entry) => optionButton(entry, () => send(text(`ENV (${entry}): `), false), { className: 'vohad-env-option', title: 'Describe how you use it, then send' }))));
     }
     if (ideas.length) {
         shown++;
-        box.append(optionRow('Ideas', ideas.map((idea) => button(idea, 'vohad-option', () => send(text(idea), true)))));
+        box.append(optionRow('Ideas', ideas.map((idea) => optionButton(idea, () => send(text(idea), true)))));
     }
     if (!shown) box.append(el('div', 'vohad-muted', 'The arena hasn\'t been described yet. You can still type how you use your surroundings.'));
-    box.append(optionRow('Custom', [button('Other…', 'vohad-option', () => send(text('ENV: '), false), { title: 'Type your own use of the surroundings' })]));
+    box.append(optionRow('Custom', [optionButton('Other…', () => send(text('ENV: '), false), { title: 'Type your own use of the surroundings' })]));
     return box;
 }
 
@@ -149,12 +180,12 @@ function playerMenu(state, actor, send) {
     const combat = state.combat;
     const enemies = activeEnemies(state);
     const box = el('div', 'vohad-menu-box');
-    const opt = (label, command, autoSend = true, extra = {}) => button(label, 'vohad-option', () => send(command, autoSend), extra);
+    const opt = (label, command, autoSend = true, extra = {}) => optionButton(label, () => send(command, autoSend), extra);
     const who = `[${actor.name}]`;
 
     const row = el('div', 'vohad-menu');
     for (const name of ['FIGHT', 'ACT', 'ITEM', 'MERCY', 'ENV']) row.append(menuToggle(name));
-    row.append(button('SKIP', 'vohad-menu-btn vohad-menu-small', () => send(`${who} SKIP (wait)`, true), { title: `${actor.name} waits this turn` }));
+    row.append(commandButton('SKIP', 'vohad-menu-small', () => send(`${who} SKIP (wait)`, true), { title: `${actor.name} waits this turn` }));
     box.append(row);
 
     const sub = el('div', 'vohad-submenu');
@@ -189,7 +220,7 @@ function playerMenu(state, actor, send) {
         sub.append(optionRow('Spare', enemies.map((enemy) => {
             const ready = combat.cls !== 'CLIMAX BATTLE' && enemy.mercy >= 100;
             const label = combat.cls === 'CLIMAX BATTLE' ? `${enemy.name} · locked` : `${enemy.name} · ${enemy.mercy}%`;
-            return opt(label, `${who} SPARE → ${enemy.name}`, true, { disabled: !ready, title: ready ? '' : 'MERCY must reach 100%' });
+            return opt(label, `${who} SPARE → ${enemy.name}`, true, { disabled: !ready, title: ready ? '' : 'MERCY must reach 100%', className: ready ? 'is-spareable' : '' });
         })));
         sub.append(optionRow('Leave', [opt('Flee', `${who} tries to flee`, false), opt('Offer a truce', `${who} offers a truce: `, false)]));
     } else if (ui.menu === 'ENV') {
@@ -208,7 +239,7 @@ function defenseMenu(state, send) {
     box.append(list);
     const row = el('div', 'vohad-menu');
     for (const name of ['DODGE', 'BLOCK', 'ITEM']) {
-        row.append(button(name, 'vohad-menu-btn', () => send(`${name}: `, false), { title: 'Describe how; the clearer the answer to the attack, the better' }));
+        row.append(commandButton(name, '', () => send(`${name}: `, false), { title: 'Describe how; the clearer the answer to the attack, the better' }));
     }
     row.append(menuToggle('ENV'));
     box.append(row);
@@ -282,7 +313,7 @@ export function renderHud(state, { enabled, send, collapsed, onToggle }) {
     } else if (combat.phase === 'enemy') {
         battle.append(el('div', 'vohad-turn', 'THE ENEMIES ARE ABOUT TO MOVE'));
         const row = el('div', 'vohad-menu');
-        row.append(button('ENEMY TURN ▶', 'vohad-menu-btn', () => send('(Wait for the enemies to make their move.)', true)));
+        row.append(commandButton('ENEMY TURN', '', () => send('(Wait for the enemies to make their move.)', true), {}, 'WAIT'));
         battle.append(row);
     } else {
         battle.append(el('div', 'vohad-turn', 'DEFEND YOURSELF'));
