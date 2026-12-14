@@ -14,8 +14,17 @@ export const HP_PER_LV = 4;
 export const DEFAULT_PC_MAX_HP = 20;
 export const DEFAULT_CURRENCY = 'G';
 
-/** Enemy max HP grows by this share per LV above 1. */
-export const ENEMY_HP_PER_LV = 0.1;
+/**
+ * How much enemies grow per LV above 1, by class: max HP and attack damage.
+ * Bosses grow faster so they stay dangerous for a high-LV PC.
+ */
+export const ENEMY_GROWTH_PER_LV = {
+    'NORMAL BATTLE': { hp: 0.1, attack: 0 },
+    'MINI-BOSS': { hp: 0.15, attack: 0.03 },
+    'BOSS': { hp: 0.2, attack: 0.05 },
+    'CLIMAX BATTLE': { hp: 0.2, attack: 0.05 },
+    'BATTLE OF HOPES AND DREAMS': { hp: 0.2, attack: 0.05 },
+};
 
 /** Enemy max HP range at LV 1, scaled up by the party's LV. */
 export const ENEMY_HP = {

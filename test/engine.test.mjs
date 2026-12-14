@@ -351,6 +351,10 @@ test('LV makes the PC hit much harder and take relatively less damage', () => {
     const lv5 = ai(tag('JOIN', { name: 'Ari', maxHp: 18 }), { vohad_fixes: [{ op: 'kills', value: 12 }] });
     const boss = ai(tag('ENCOUNTER', { class: 'BOSS', enemies: [{ name: 'Queen', hp: 150 }] }));
     const base = play([lv5]).state;
+    for (let i = 0; i < 5; i++) {
+        const queen = play([lv5, ai(tag('ENCOUNTER', { class: 'BOSS', enemies: [`Queen${i}`] }))]).state.combat.enemies[0];
+        assert.ok(queen.maxHp >= 108 && queen.maxHp <= 162, `BOSS HP grows 20% per LV: ${queen.maxHp}`);
+    }
     assert.equal(getLv(base), 5);
     assert.equal(base.party[0].maxHp, 36);
 
@@ -366,7 +370,7 @@ test('LV makes the PC hit much harder and take relatively less damage', () => {
     const attacked = play([lv5, boss, user('x'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('SKIP', { actor: 'Ari' })
         + tag('ATTACK', { attacker: 'Queen', target: 'Rowan' }))]).state;
     const incoming = attacked.combat.attacks[0].hits[0].damage;
-    assert.ok(incoming >= 8 && incoming <= 12, `BOSS hit uses the PC's 20 base HP, not 36: got ${incoming}`);
+    assert.ok(incoming >= 10 && incoming <= 14, `BOSS hit: 20 base HP x 0.5 x 1.2 (LV growth) x 0.8-1.2, got ${incoming}`);
 
     for (let i = 0; i < 5; i++) {
         const normal = play([lv5, ai(tag('ENCOUNTER', { enemies: [`Slime${i}`] }))]).state.combat.enemies[0];

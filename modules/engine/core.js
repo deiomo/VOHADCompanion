@@ -214,7 +214,7 @@ function addKills(state, count, events) {
 
 function enemyMaxHp(state, cls, entry, rng) {
     const [min, max] = R.ENEMY_HP[cls];
-    const scale = 1 + R.ENEMY_HP_PER_LV * (getLv(state) - 1);
+    const scale = 1 + R.ENEMY_GROWTH_PER_LV[cls].hp * (getLv(state) - 1);
     const size = R.ENEMY_SIZE[String(entry?.size ?? '').toLowerCase()] ?? 1;
     const lo = Math.round(min * scale * size);
     const hi = Math.round(max * scale * size);
@@ -567,6 +567,7 @@ function doAttack(state, data, rng, events) {
     if (!targets.length) return;
 
     let power = R.ATTACK_POWER[combat.cls] * (all && targets.length > 1 ? 0.75 : 1);
+    power *= 1 + R.ENEMY_GROWTH_PER_LV[combat.cls].attack * (getLv(state) - 1);
     if (hasStatus(attacker, 'TIRED')) power *= 0.75;
     if (hasStatus(attacker, 'ENRAGED')) power *= 1.25;
     if (hasStatus(attacker, 'GUARDED')) power *= 0.5;
