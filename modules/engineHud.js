@@ -5,7 +5,7 @@ import { activeEnemies, currentActor, getLv, waitingMembers } from './engine/cor
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 
 const HUD_ID = 'vohad-hud';
-const ui = { menu: null, turnKey: null, detailsOpen: false };
+const ui = { menu: null, turnKey: null, detailsOpen: false, focusKey: null, viaKeyboard: false };
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -40,6 +40,7 @@ function commandButton(label, className, onClick, options = {}, icon = label) {
     }
     node.append(el('span', 'vohad-menu-label', label));
     node.setAttribute('aria-label', label);
+    node.dataset.vohadKey = `cmd:${label}`;
     return node;
 }
 
@@ -147,8 +148,10 @@ function optionRow(title, buttons) {
 }
 
 function menuToggle(name) {
-    const node = commandButton(name, '', () => {
+    const node = commandButton(name, '', (event) => {
         ui.menu = ui.menu === name ? null : name;
+        // Opened from the keyboard (a click with no mouse): go straight to its first choice.
+        ui.focusKey = ui.menu && (event?.detail === 0 || ui.viaKeyboard) ? 'opt:0' : `cmd:${name}`;
         refreshHud();
     });
     if (ui.menu === name) node.classList.add('is-selected');
@@ -250,10 +253,35 @@ function defenseMenu(state, send) {
 
 let lastArgs = null;
 
+/** The HUD button that has focus, so a redraw can give it back. */
+function focusedKey(hud) {
+    const active = document.activeElement;
+    return hud && active && hud.contains(active) ? active.dataset.vohadKey ?? null : null;
+}
+
+/**
+ * Numbers the choices the digit keys pick from: the open menu's options, or else the commands.
+ * The numbers show only with a keyboard and a mouse (see style.css).
+ */
+function markKeys(battle, keyboard) {
+    const options = [...battle.querySelectorAll('.vohad-option')];
+    options.forEach((node, index) => { node.dataset.vohadKey = `opt:${index}`; });
+    if (!keyboard) return;
+    const level = options.length ? options : [...battle.querySelectorAll('.vohad-menu .vohad-menu-btn')];
+    level.filter((node) => !node.disabled).slice(0, 9).forEach((node, index) => {
+        const hint = el('span', 'vohad-key', String(index + 1));
+        hint.setAttribute('aria-hidden', 'true');
+        node.append(hint);
+        node.setAttribute('aria-keyshortcuts', String(index + 1));
+    });
+}
+
 /** Rebuilds the HUD from the latest state. */
-export function renderHud(state, { enabled, send, collapsed, onToggle }) {
-    lastArgs = { state, enabled, send, collapsed, onToggle };
+export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false }) {
+    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard };
     let hud = document.getElementById(HUD_ID);
+    const restoreKey = ui.focusKey ?? focusedKey(hud);
+    ui.focusKey = null;
     const host = document.getElementById('form_sheld');
     if (!enabled || !state || !host || (!state.usesEngine && !state.combat)) {
         hud?.remove();
@@ -271,22 +299,37 @@ export function renderHud(state, { enabled, send, collapsed, onToggle }) {
     top.append(el('span', 'vohad-hud-summary', summaryLine(state)));
     const toggle = button(collapsed ? 'Show' : 'Hide', 'vohad-hud-toggle', onToggle);
     toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.dataset.vohadKey = 'hide';
     const details = button(ui.detailsOpen ? 'Close party & items' : 'Party & items', 'vohad-hud-toggle', () => {
         ui.detailsOpen = !ui.detailsOpen;
         refreshHud();
     });
+    details.dataset.vohadKey = 'details';
+    if (onUndo && (state.combat || state.gameOver)) {
+        const undo = button('↶ Undo', 'vohad-hud-toggle vohad-hud-undo', onUndo, {
+            disabled: writing,
+            title: writing ? 'Wait for the reply to finish' : 'Delete the last reply and your command, to redo the turn',
+        });
+        undo.dataset.vohadKey = 'undo';
+        top.append(undo);
+    }
     top.append(details, toggle);
     hud.append(top);
-    if (collapsed) return;
+    hud.classList.toggle('is-keyboard', Boolean(keyboard));
+    const finish = () => {
+        const target = restoreKey && hud.querySelector(`[data-vohad-key="${CSS.escape(restoreKey)}"]`);
+        if (target && !target.disabled) target.focus({ preventScroll: true });
+    };
+    if (collapsed) return finish();
     if (ui.detailsOpen) hud.append(renderDetails(state));
 
     if (state.gameOver) {
         hud.append(el('div', 'vohad-gameover', 'GAME OVER'));
-        hud.append(el('div', 'vohad-hint', 'Undo with /vohad revive if this was a mistake.'));
-        return;
+        hud.append(el('div', 'vohad-hint', 'Press ↶ Undo to take back the last turn, or use /vohad revive.'));
+        return finish();
     }
     const combat = state.combat;
-    if (!combat) return;
+    if (!combat) return finish();
 
     const battle = el('div', 'vohad-battle');
     const header = el('div', 'vohad-battle-head');
@@ -319,7 +362,9 @@ export function renderHud(state, { enabled, send, collapsed, onToggle }) {
         battle.append(el('div', 'vohad-turn', 'DEFEND YOURSELF'));
         battle.append(defenseMenu(state, send));
     }
+    markKeys(battle, keyboard);
     hud.append(battle);
+    finish();
 }
 
 function refreshHud() {
@@ -328,6 +373,72 @@ function refreshHud() {
 
 export function removeHud() {
     document.getElementById(HUD_ID)?.remove();
+}
+
+function isTextField(node) {
+    return Boolean(node && (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName)));
+}
+
+/** The buttons arrow keys move between: the row or the open menu the focused button is in. */
+function focusGroup(hud, active) {
+    const options = [...hud.querySelectorAll('.vohad-battle .vohad-option')];
+    if (options.includes(active)) return options;
+    const row = active.closest('.vohad-menu, .vohad-hud-top');
+    return row ? [...row.querySelectorAll('button')] : [];
+}
+
+/**
+ * Battle keys (desktop): 1–9 pick a command, or a choice of the open menu; arrows move between
+ * buttons; Escape closes the menu. Digits also work from the empty chat box, except while
+ * defending, when you are expected to type. Returns true when the key was used.
+ * @param {KeyboardEvent} event
+ */
+export function handleHudKey(event, { writing = false } = {}) {
+    const hud = document.getElementById(HUD_ID);
+    const battle = hud?.querySelector('.vohad-battle');
+    if (!battle || !lastArgs?.keyboard || lastArgs.collapsed) return false;
+    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return false;
+    if (document.querySelector('dialog[open], .popup[open]')) return false;
+
+    const active = document.activeElement;
+    const inHud = hud.contains(active);
+    const chatBox = active?.id === 'send_textarea';
+    const emptyChatBox = chatBox && !active.value;
+    const defending = lastArgs.state?.combat?.phase === 'defense';
+    const free = inHud || !isTextField(active) || (emptyChatBox && !defending);
+
+    if (/^[1-9]$/.test(event.key) && free && !writing && !event.shiftKey) {
+        const options = [...battle.querySelectorAll('.vohad-option')];
+        const level = (options.length ? options : [...battle.querySelectorAll('.vohad-menu .vohad-menu-btn')]).filter((n) => !n.disabled);
+        const target = level[Number(event.key) - 1];
+        if (!target) return false;
+        event.preventDefault();
+        target.focus({ preventScroll: true });
+        ui.viaKeyboard = true;
+        try {
+            target.click();
+        } finally {
+            ui.viaKeyboard = false;
+        }
+        return true;
+    }
+    if (event.key === 'Escape' && ui.menu && (inHud || !isTextField(active) || emptyChatBox)) {
+        event.preventDefault();
+        ui.focusKey = `cmd:${ui.menu}`;
+        ui.menu = null;
+        refreshHud();
+        return true;
+    }
+    if (inHud && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+        const group = focusGroup(hud, active).filter((n) => !n.disabled);
+        const index = group.indexOf(active);
+        if (index < 0) return false;
+        const step = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+        event.preventDefault();
+        group[(index + step + group.length) % group.length].focus();
+        return true;
+    }
+    return false;
 }
 
 /**

@@ -4,7 +4,8 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
+import { showSetupCheck } from './modules/setupCheck.js';
 import { WORLD_DEFAULTS, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
@@ -288,6 +289,7 @@ function bindSettingsUI() {
 
     // Master toggle
     bindCheckbox('#vohad_enabled', () => settings.enabled, (v) => { settings.enabled = v; }, evaluateState);
+    document.getElementById('vohad_check')?.addEventListener('click', () => showSetupCheck(getSettings()));
 
     // Model Switcher
     bindCheckbox('#vohad_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
@@ -364,6 +366,16 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_nogameover', () => settings.engine.noGameOver, (v) => { settings.engine.noGameOver = v; }, evaluateState);
     bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
     bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
+    bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
+    const shrinkSelect = document.getElementById('vohad_engine_shrink');
+    if (shrinkSelect) {
+        shrinkSelect.value = SHRINK_MODES.includes(settings.engine.shrinkWhileWriting) ? settings.engine.shrinkWhileWriting : ENGINE_DEFAULTS.shrinkWhileWriting;
+        shrinkSelect.addEventListener('change', () => {
+            settings.engine.shrinkWhileWriting = shrinkSelect.value;
+            saveSettingsDebounced();
+            redrawEngine();
+        });
+    }
     bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
     bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
@@ -388,7 +400,7 @@ function bindSettingsUI() {
 
 async function init() {
     getSettings();
-    initEngine(getSettings);
+    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings()) });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
     globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();

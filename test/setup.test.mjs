@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { checkSetup } from '../modules/setup/check.js';
+import { undoRange } from '../modules/engine/undo.js';
+
+const ENGINE_TAGS = { identifier: 'd1bdd006-fc0d-409d-9d84-6e9f940d9a8e', name: '⚙️ Engine Tags (Required) ⚙️', content: '' };
+const SCENE = { identifier: '66213205-f9c3-42c9-8124-52a6ac14170a', name: '🌿 Scene Sheet (Safe/Dangerous Zones) 🌿' };
+const ALIFE = { identifier: 'ca50a0b5-61fc-4807-b4ac-b2f41f5e7792', name: '❤️ A-Life World Tracker 🌿' };
+const EXTRA = { identifier: 'vohd-rule-extra-sheets', name: '🌿 NPC, Location & News Sheets 🌿' };
+const COMPANION = { identifier: 'vohd-rule-companion-trackers', name: '🛰️ World Trackers by VOHAD Companion (turn the 3 sheet prompts off)' };
+
+const on = (prompt, enabled = true) => ({ ...prompt, enabled });
+const settings = (over = {}) => ({
+    enabled: true,
+    modelSwitcher: { enabled: false, storyProfile: '', combatProfile: '' },
+    engine: { enabled: true },
+    world: { enabled: false, profile: '' },
+    ...over,
+});
+const warnings = (result) => result.filter((r) => r.level === 'warn').map((r) => r.text);
+
+test('a matching Fancy setup has no warnings', () => {
+    const result = checkSetup({
+        settings: settings({ world: { enabled: true, profile: '' } }),
+        mainApi: 'openai',
+        presetName: 'VOHAD v4 Fancy',
+        prompts: [on(ENGINE_TAGS), on(SCENE, false), on(ALIFE, false), on(EXTRA, false), on(COMPANION)],
+    });
+    assert.deepEqual(warnings(result), []);
+    assert.ok(result.some((r) => /Fancy/.test(r.text)));
+});
+
+test('flags the engine and its tags prompt out of step, both ways', () => {
+    const engineOff = checkSetup({ settings: settings({ engine: { enabled: false } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS)] });
+    assert.match(warnings(engineOff).join(), /combat engine is off/);
+    const tagsOff = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS, false)] });
+    assert.match(warnings(tagsOff).join(), /prompt is off/);
+});
+
+test('the Basic preset is not mistaken for Fancy (it reuses the engine prompt id)', () => {
+    const basicSheet = { identifier: ENGINE_TAGS.identifier, name: '❤️ PC Sheet & Party Tracker ❤️', content: 'HP: 20/20' };
+    const result = checkSetup({
+        settings: settings(),
+        mainApi: 'openai',
+        prompts: [on(basicSheet), on({ identifier: 'vohd-hdr-combat', name: 'COMBAT' })],
+    });
+    assert.match(warnings(result).join(), /Basic preset doesn't write engine tags/);
+});
+
+test('flags sheet prompts left on with world trackers, and the reverse', () => {
+    const doubled = checkSetup({
+        settings: settings({ world: { enabled: true, profile: '' } }),
+        mainApi: 'openai',
+        prompts: [on(ENGINE_TAGS), on(SCENE), on(ALIFE, false), on(EXTRA), on(COMPANION, false)],
+    });
+    const text = warnings(doubled).join('\n');
+    assert.match(text, /Scene Sheet/);
+    assert.match(text, /NPC, Location & News Sheets/);
+    assert.doesNotMatch(text, /A-Life World Tracker/);
+    assert.match(text, /World Trackers by VOHAD Companion/);
+
+    const nothingRuns = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(COMPANION)] });
+    assert.match(warnings(nothingRuns).join(), /world trackers are off/);
+});
+
+test('flags a text completion API, a non-VOHAD preset and missing profiles', () => {
+    const result = checkSetup({
+        settings: settings({
+            modelSwitcher: { enabled: true, storyProfile: 'gone', combatProfile: 'Combat' },
+            world: { enabled: true, profile: 'deleted-id' },
+        }),
+        mainApi: 'textgenerationwebui',
+        prompts: [on({ identifier: 'main', name: 'Main Prompt' })],
+        profiles: [{ id: 'c1', name: 'Combat' }],
+    });
+    const text = warnings(result).join('\n');
+    assert.match(text, /Chat Completion/);
+    assert.match(text, /doesn't look like a VOHAD preset/);
+    assert.match(text, /tracker connection profile no longer exists/);
+    assert.match(text, /no Story profile/);
+    assert.doesNotMatch(text, /no Combat profile/);
+});
+
+test('stops early when the extension is off', () => {
+    const result = checkSetup({ settings: settings({ enabled: false }), mainApi: 'openai', prompts: [] });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].level, 'warn');
+});
+
+test('undo removes the replies back to and including your last message, never the greeting', () => {
+    const user = { is_user: true };
+    const ai = { is_user: false };
+    assert.deepEqual(undoRange([ai, user, ai]), [2, 1]);
+    assert.deepEqual(undoRange([ai, user, ai, user]), [3]);
+    assert.deepEqual(undoRange([ai, user, ai, ai]), [3, 2, 1]);
+    assert.deepEqual(undoRange([ai]), []);
+    assert.deepEqual(undoRange([ai, ai]), []);
+    assert.deepEqual(undoRange([]), []);
+});
