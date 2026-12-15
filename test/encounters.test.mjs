@@ -51,7 +51,7 @@ test('a hit is waiting after your message and the AI is told; a miss tells it no
     assert.equal(pending.theme, 'Duel');
     assert.match(pending.gender, /^(male|female)$/);
     const prompt = buildStatePrompt(hit.state, { encounter: { zone: null } });
-    assert.match(prompt, /RANDOM ENCOUNTER: start a fight in this reply with (1 enemy|2 enemies|3 enemies|a horde)/);
+    assert.match(prompt, /RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with (1 enemy|2 enemies|3 enemies|a horde)/);
     assert.match(prompt, /theme is "Duel"/);
     // Without the encounter option (refreshes, impersonate) nothing is said.
     assert.doesNotMatch(buildStatePrompt(hit.state), /RANDOM ENCOUNTER/);

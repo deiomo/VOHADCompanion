@@ -164,6 +164,11 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         }
 
         if (fancy && engineOn) checkEncounters(settings, prompts, chat, { ok, warn, info });
+        if (fancy && engineOn && settings.engine?.trimRules !== false) {
+            const marked = prompts.some((p) => p.enabled && /<!--\s*VOHAD rules:/i.test(p.content ?? ''));
+            if (marked) ok('Battle rules are sent only when a reply needs them.');
+            else info('This copy of the Fancy preset sends every battle rule with every reply. Re-import the latest Fancy preset to save about 2,000 tokens per story reply.');
+        }
     }
 
     // Connection Profiles.

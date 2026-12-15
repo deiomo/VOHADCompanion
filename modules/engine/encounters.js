@@ -127,10 +127,10 @@ export function encounterLine(pending, zone = null) {
     const safe = /safe/i.test(zone ?? '');
     const dangerous = /danger/i.test(zone ?? '');
     if (!pending.anywhere && safe) return '';
-    const parts = [`RANDOM ENCOUNTER: start a fight in this reply with ${pending.foes}`];
+    const parts = [`RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}`];
     if (pending.gender) parts.push(`; the foe is ${pending.gender}`);
     if (pending.theme) parts.push(`; the encounter's theme is "${pending.theme}" (keep it for the whole fight)`);
-    parts.push('. Make the foes fit the place and the moment, then write VOHD_ENCOUNTER and VOHD_ENV.');
+    parts.push('. Make the foes fit the place and the moment, then write VOHD_ENCOUNTER and VOHD_ENV. If the player\'s own message already starts a fight, run that fight instead and skip this encounter.');
     if (!pending.anywhere && !dangerous) {
         parts.push(' Only if the PC is somewhere dangerous (public areas, streets, wilderness, travel); somewhere safe (home, private rooms, sanctuaries), skip it.');
     }

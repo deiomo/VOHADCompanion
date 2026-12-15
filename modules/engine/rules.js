@@ -104,6 +104,17 @@ export const PARTY_DEBUFFS = ['BOUND', 'RATTLED', 'BURNING', 'POISONED', 'EXHAUS
 export const ENEMY_STATUSES = ['OFF-BALANCE', 'DISTRACTED', 'FEAR', 'FLUSTERED', 'CHARMED', 'TIRED', 'ENRAGED', 'CONFUSED', 'BOUND', 'GUARDED', 'BURNING', 'POISONED'];
 export const TICK_STATUSES = ['BURNING', 'POISONED'];
 export const TICK_DAMAGE = [2, 4];
+
+/** A CONFUSED enemy's attack each round: chance to miss everyone, hit itself or hit another enemy (else it attacks normally). */
+export const CONFUSED_ODDS = { miss: 0.3, self: 0.2, ally: 0.2 };
+/** A wild hit takes this share of the target's max HP (never below 1 HP). */
+export const CONFUSED_DAMAGE = [0.1, 0.2];
+
+/** Defenses remembered per fight (the engine block shows the last 3 per member). */
+export const DEFENSE_LOG_SIZE = 12;
+
+/** Classes a random encounter may be; a stronger fight starting at the same time is the story's own. */
+export const RANDOM_ENCOUNTER_CLASSES = ['NORMAL BATTLE', 'MINI-BOSS'];
 export const MAX_STATUS_TURNS = 3;
 
 export function lvForKills(kills) {
