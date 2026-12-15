@@ -4,6 +4,7 @@
 // or from sheets the story AI still writes in its replies.
 
 import { hashString } from '../engine/core.js';
+import { isSystemMessage, nameKey } from '../engine/text.js';
 
 export const SCENE_FIELDS = ['region', 'location', 'date', 'time', 'weather', 'npcs', 'tasks', 'ooc', 'zone'];
 export const SCENE_LISTS = ['npcs', 'tasks'];
@@ -16,20 +17,22 @@ const MAX_ENTRIES = { npcs: 300, locations: 200, news: 150 };
 const FIELD_LENGTH = 600;
 const LIST_LENGTH = 8;
 
-const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const norm = nameKey;
 
 function cleanText(value, max = FIELD_LENGTH) {
     if (value === null || value === undefined) return '';
-    if (Array.isArray(value)) return cleanText(value.join('; '), max);
-    if (typeof value === 'object') return '';
+    if (Array.isArray(value)) return cleanText(value.map((item) => cleanText(item, max)).filter(Boolean).join('; '), max);
+    if (typeof value === 'object') return cleanText(value.name ?? value.text ?? '', max);
     return String(value).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 const EMPTY = /^(none|n\/a|na|nothing|-|—|null|unknown|blank|empty)$/i;
 
 function cleanList(value, commas = false) {
-    const items = Array.isArray(value) ? value : String(value ?? '').split(commas ? /\r?\n|[;,]\s*/ : /\r?\n|;\s*/);
-    return items.map((item) => cleanText(String(item ?? '').replace(/^\s*[-*•]\s*/, ''), 200))
+    const items = Array.isArray(value) ? value
+        : value && typeof value === 'object' ? [value]
+            : String(value ?? '').split(commas ? /\r?\n|[;,]\s*/ : /\r?\n|;\s*/);
+    return items.map((item) => cleanText(cleanText(item, 200).replace(/^\s*[-*•]\s*/, ''), 200))
         .filter((item) => item && !EMPTY.test(item))
         .slice(0, LIST_LENGTH);
 }
@@ -126,7 +129,11 @@ export function shortName(name) {
 const isOneWord = (name) => !/\s/.test(String(name ?? '').trim());
 
 function findEntity(list, entity) {
-    const keys = [norm(entity.name), norm(entity.nickname)].filter(Boolean);
+    // The same name first, so a nickname that matches another entry never renames it into a duplicate.
+    const name = norm(entity.name);
+    const exact = name && list.find((item) => norm(item.name) === name);
+    if (exact) return exact;
+    const keys = [name, norm(entity.nickname)].filter(Boolean);
     return list.find((item) => keys.includes(norm(item.name)) || (item.nickname && keys.includes(norm(item.nickname))));
 }
 
@@ -349,7 +356,7 @@ export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStor
     const last = Math.min(upTo, (chat?.length ?? 0) - 1);
     for (let index = 0; index <= last; index++) {
         const message = chat[index];
-        if (!message || message.is_user || message.is_system) continue;
+        if (!message || message.is_user || isSystemMessage(message)) continue;
         repliesSince++;
         if (readSheets) {
             let sheets;

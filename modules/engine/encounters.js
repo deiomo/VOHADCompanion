@@ -57,12 +57,13 @@ const clampInt = (value, min, max, fallback) => {
  */
 export function parseWeightedList(text) {
     const out = [];
-    for (const raw of String(text ?? '').split(/\r?\n/)) {
+    for (const raw of (typeof text === 'string' ? text : '').split(/\r?\n/)) {
         const line = raw.trim();
         if (!line || line.startsWith('#')) continue;
         const match = line.match(/^(.*?)\s+[x×]\s*(\d+)$/i);
         const item = (match ? match[1] : line).replace(/[\r\n<>]+/g, ' ').trim().slice(0, 120);
-        if (!item) continue;
+        // "x0" switches a line off without deleting it.
+        if (!item || (match && Number(match[2]) === 0)) continue;
         out.push({ text: item, weight: match ? clampInt(match[2], 1, 1000, 1) : 1 });
     }
     return out;

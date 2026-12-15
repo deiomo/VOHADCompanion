@@ -11,6 +11,8 @@ let resizeStart = null;
 let lastOptions = null;
 // Where the user put the window; screen-size changes clamp a copy, never this.
 let saved = null;
+// False while the window sits at its default spot (it follows the screen then).
+let placedByUser = false;
 let lastBarPress = 0;
 
 export function canFloat() {
@@ -70,6 +72,7 @@ function onPointerDown(event) {
         if (event.timeStamp - lastBarPress < 400) {
             lastBarPress = 0;
             saved = defaultRect();
+            placedByUser = false;
             apply(hud, saved);
             lastOptions?.onChange?.(currentRect(hud));
             event.preventDefault();
@@ -100,19 +103,31 @@ function onPointerUp(event) {
         drag = null;
         hud.classList.remove('is-dragging');
         saved = currentRect(hud);
+        placedByUser = true;
         lastOptions?.onChange?.(saved);
         return;
     }
     if (resizeStart && (hud.offsetWidth !== resizeStart.w || hud.offsetHeight !== resizeStart.h)) {
         saved = currentRect(hud);
+        placedByUser = true;
         lastOptions?.onChange?.(saved);
     }
     resizeStart = null;
 }
 
+/** After the browser window changes size: the whole HUD back on screen if it fits. */
+function fit(rect) {
+    const vw = window.innerWidth;
+    const w = Math.min(Math.max(280, rect.w ?? DEFAULT_WIDTH), vw);
+    return { ...rect, x: Math.max(0, Math.min(rect.x, vw - w)) };
+}
+
 function onWindowResize() {
     const hud = document.querySelector('#vohad-hud.is-floating');
-    if (hud) apply(hud, saved ?? currentRect(hud));
+    if (!hud) return;
+    // Never moved: recompute the default spot (beside the chat if there's room now).
+    if (!placedByUser) saved = defaultRect();
+    apply(hud, fit(saved ?? currentRect(hud)));
 }
 
 /**
@@ -134,8 +149,9 @@ export function placeHud(hud, options) {
         if (hud.parentElement !== document.body) document.body.append(hud);
         if (!hud.classList.contains('is-floating')) {
             hud.classList.add('is-floating');
-            saved = options.rect?.w ? { ...options.rect } : defaultRect();
-            apply(hud, saved);
+            placedByUser = Boolean(options.rect?.w);
+            saved = placedByUser ? { ...options.rect } : defaultRect();
+            apply(hud, placedByUser ? fit(saved) : saved);
         }
         window.addEventListener('resize', onWindowResize);
     } else {

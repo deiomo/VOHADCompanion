@@ -1,6 +1,7 @@
 // Text sent to the tracker AI, and the short world block the story AI reads.
 
 import { shortName } from './core.js';
+import { nameKey, NO_SPACES } from '../engine/text.js';
 
 const cut = (text, max) => {
     const value = String(text ?? '');
@@ -56,7 +57,7 @@ function npcSummary(npc) {
     return `- ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}: ${cut(parts || npc.physiology || 'no notes yet', 320)}`;
 }
 
-const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const norm = nameKey;
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
@@ -65,7 +66,10 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function isMentioned(entry, text) {
     if (!text) return false;
-    const found = (word, flags) => new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}])`, flags).test(text);
+    // Japanese, Chinese and Thai don't put spaces between words: any occurrence counts there.
+    const found = (word, flags) => (NO_SPACES.test(word)
+        ? text.toLowerCase().includes(word.toLowerCase())
+        : new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}])`, flags).test(text));
     for (const label of [entry.name, entry.nickname]) {
         const value = String(label ?? '').trim();
         if (value.length >= 2 && found(value, 'iu')) return true;

@@ -45,6 +45,19 @@ function teamFromMessage(state, text) {
 
 const ATTACK_ASK = 'If any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.';
 
+/** " Attacking now: Mossie, Slime." (the enemies still fighting and not afraid) */
+function attackersNote(state) {
+    const names = activeEnemies(state).filter((enemy) => !(enemy.statuses?.FEAR > 0)).map((enemy) => enemy.name);
+    return names.length ? ` Attacking now: ${names.join(', ')} (only these; defeated or spared enemies don't attack).` : '';
+}
+
+/** " Pup and Mossie have FEAR and don't attack." (empty when nobody is afraid) */
+function afraidNote(state) {
+    const afraid = activeEnemies(state).filter((enemy) => enemy.statuses?.FEAR > 0).map((enemy) => enemy.name);
+    if (!afraid.length) return '';
+    return ` ${afraid.join(' and ')} ${afraid.length > 1 ? 'have' : 'has'} FEAR and ${afraid.length > 1 ? "don't" : "doesn't"} attack.`;
+}
+
 function jobText(state, playerMessage, encounter) {
     const combat = state.combat;
     if (state.gameOver) {
@@ -69,7 +82,7 @@ function jobText(state, playerMessage, encounter) {
         const waiting = waitingMembers(state);
         const noNumbers = 'Narrate the attempt but never state damage, HP or MERCY numbers, or whether a foe falls: the engine announces results.';
         const nextUp = (after) => {
-            if (!after.length) return [`Nobody else acts this round. ${ATTACK_ASK}`, ENV_ASK];
+            if (!after.length) return [`Nobody else acts this round. ${ATTACK_ASK}${afraidNote(state)}`, ENV_ASK];
             return [`Then stop. ${after[0].name} acts next: end with VOHD_OPTIONS of ACT ideas for ${after[0].name}.`, ...(combat.env ? [] : [ENV_ASK])];
         };
         const team = teamFromMessage(state, playerMessage);
@@ -87,7 +100,7 @@ function jobText(state, playerMessage, encounter) {
             noNumbers,
         ];
         if (waiting.length === 1) {
-            lines.push(`This is the last party turn this round. ${ATTACK_ASK}`, ENV_ASK);
+            lines.push(`This is the last party turn this round. ${ATTACK_ASK}${afraidNote(state)}`, ENV_ASK);
         } else {
             lines.push(...nextUp(waiting.slice(1)));
             lines.push(`If the player's message is instead a Team ACT, add "team" to VOHD_ACT: it uses every listed member's turn, the next to act is the first one in the turn order who was not in it, and if nobody is left, write the enemy attacks instead of VOHD_OPTIONS.`);
@@ -95,7 +108,7 @@ function jobText(state, playerMessage, encounter) {
         return lines.join(' ');
     }
     if (combat.phase === 'enemy') {
-        return `Every party member has acted. Describe each active enemy's incoming attack (target and how it moves) and write one VOHD_ATTACK per attacking enemy. Do not resolve the attacks yet. ${ENV_ASK}`;
+        return `Every party member has acted. Describe each active enemy's incoming attack (target and how it moves) and write one VOHD_ATTACK per attacking enemy.${attackersNote(state)}${afraidNote(state)} Do not resolve the attacks yet. ${ENV_ASK}`;
     }
     const incoming = combat.attacks.map((attack) => `${attack.attacker}'s ${attack.name} → ${attack.hits.map((hit) => hit.name).join(', ')}`).join('; ');
     const first = state.party.find((member) => !member.downed)?.name ?? 'the party';

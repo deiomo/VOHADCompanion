@@ -55,6 +55,8 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - While the AI writes, the HUD shrinks to its top row so the reply has room. By default this happens on phones only. **Shrink the battle HUD while the AI writes** in the engine settings can make it always or never shrink.
 - **Keyboard (desktop):** `1`–`9` pick a command, or a choice once a menu is open. The numbers show on the buttons when you have a mouse. Arrow keys move between buttons and `Esc` closes a menu. The number keys also work from the empty chat box, but not in the defense phase, where you're meant to type. Once you've started typing, digits type normally. Turn this off with **Keyboard controls in battle**.
 - Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.
+- **Hidden messages still count.** Summary and memory extensions (and `/hide`) hide old messages from the AI, but the HUD, party, items and LV keep everything that happened in them. Only real system messages (narrator, comments, tool calls) are skipped.
+- If the AI forgets a status or names an enemy that is already down, the engine fills in for it, so a battle can't get stuck: an attack from a defeated or unknown enemy is counted for an enemy that hasn't attacked yet, and when every enemy is too afraid to attack, the round moves on.
 
 **Random encounters**
 
@@ -71,7 +73,7 @@ With the combat engine on, the extension rolls for random encounters instead of 
 - If a fight would break a big emotional scene, the AI may hold it for one reply; then it has to start it. (In **Fight anywhere** it may interrupt.)
 - **Safe** and **Dangerous** come from World Trackers when they're on. Otherwise the AI is asked to skip the encounter somewhere safe.
 - Swipes keep the same roll. Deleting and resending your message rolls again.
-- **Encounter themes** (optional): one per line, with `x5` at the end for weight. A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
+- **Encounter themes** (optional): one per line, with `x5` at the end for weight (`x0` switches a line off). A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
 - Each roll is saved on your message the first time the AI uses it. Changing the list or the settings later won't change a fight that has already started.
 
 **Per chat**
@@ -120,6 +122,8 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 - A scene bar above the chat box shows the location, region, date, time, weather and Safe/Dangerous zone. **World ▸** opens the nearby NPCs, tasks, GM notes (folded, as they may spoil things) and world activity. **Codex** lists every NPC, location and news item with search.
 - Before each story reply, the story model gets a short `[VOHAD WORLD]` block with the scene, world activity and the sheets of NPCs who are present. Known NPCs and places named in your message or the last reply get their sheets too, so a returning character is in character from their first line. If an update is still running when you send, the reply waits for it (up to 2 minutes; this can be turned off).
 - During battles, updates pause, the bar hides behind the battle HUD, and the story model gets a short block (scene, NPCs present and the place) since the engine block carries the fight.
+- Hidden messages (from summary or memory extensions, or `/hide`) keep their tracker updates, so hiding old replies doesn't roll the world back.
+- Names in any script work (Cyrillic, Greek, Chinese, Japanese, Korean, Thai…), for targeting in battle and for matching NPCs in the codex.
 - An NPC the tracker calls by a short name one turn and a full name the next ("Jimble" / "Jimble Pebblesworth") stays one codex entry, with the short name as nickname. Two NPCs sharing a first name are never merged.
 - Sheets the story model still writes (older chats, or a model that writes them anyway) are read too, leniently: `-` bullets, missing lines and reordered fields are fine.
 - `/vohad-world update`, `/vohad-world codex` and `/vohad-world state` work from the chat box or Quick Replies.

@@ -48,7 +48,7 @@ function checkEncounters(settings, prompts, chat, { ok, warn, info }) {
     const oldDice = prompts.filter((p) => p.enabled && isOldDicePrompt(p));
     const rule = findPrompt(prompts, ENCOUNTERS);
     if (encountersOn) {
-        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name?.trim()).join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`, [{ label: `Turn ${oldDice.length > 1 ? 'them' : 'it'} off`, prompts: turn(oldDice, false) }]);
+        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name.trim() || 'an unnamed prompt').join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`, [{ label: `Turn ${oldDice.length > 1 ? 'them' : 'it'} off`, prompts: turn(oldDice, false) }]);
         if (rule && !rule.enabled) warn('Random encounters are on, but the preset\'s "Encounters" prompt is off. Turn it on so the AI starts the fights the engine rolls.', [{ label: 'Turn it on', prompts: turn([rule], true) }]);
         if (!rule && !oldDice.length) info('This copy of the preset has no "Encounters" prompt. Re-import the latest Fancy preset so the AI knows the engine rolls encounters.');
         if (rule?.enabled && !oldDice.length) ok(`Random encounters are rolled by the engine${encChat}.`);
@@ -95,6 +95,13 @@ function checkEncounters(settings, prompts, chat, { ok, warn, info }) {
  * @returns {{level: 'ok'|'warn'|'info', text: string, fixes?: object[]}[]}
  */
 export function checkSetup({ settings, mainApi, presetName = '', prompts = [], profiles = [], chat = null }) {
+    // Imported presets can hold odd prompts (no name, a number for a name): read them as text.
+    prompts = (Array.isArray(prompts) ? prompts : [])
+        .filter((p) => p && typeof p === 'object')
+        .map((p) => ({ ...p, identifier: String(p.identifier ?? ''), name: typeof p.name === 'string' || typeof p.name === 'number' ? String(p.name) : '', content: typeof p.content === 'string' ? p.content : '' }));
+    profiles = Array.isArray(profiles) ? profiles.filter((p) => p && typeof p === 'object') : [];
+    presetName = typeof presetName === 'string' ? presetName : '';
+    mainApi = typeof mainApi === 'string' ? mainApi : '';
     const out = [];
     const ok = (text) => out.push({ level: 'ok', text });
     const warn = (text, fixes = []) => out.push({ level: 'warn', text, ...(fixes.length ? { fixes } : {}) });
