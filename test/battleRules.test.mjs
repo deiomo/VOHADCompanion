@@ -169,3 +169,27 @@ test('gating whole messages drops emptied system messages, works on squashed one
     assert.equal(messages[1].content, 'Tags.\nTurn rules.\n');
     assert.equal(messages[3].content[0].text, 'In parts.');
 });
+
+test('a block whose end marker was deleted does not swallow the next block', () => {
+    const text = '<!-- VOHAD rules: climax -->\nNo end.\n<!-- VOHAD rules: turn -->\nTurn rules.\n<!-- /VOHAD rules -->';
+    assert.equal(gateText(text, new Set(['combat', 'turn'])), 'No end.\nTurn rules.');
+    assert.equal(gateText(text, new Set(['story'])), 'No end.\n');
+});
+
+test('an attack written for an afraid or wildly confused enemy counts for one that can attack', () => {
+    const base = [ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 30 }, { name: 'Moss', hp: 30 }] })), user('x'),
+        ai(tag('STATUS', { target: 'Rock', status: 'FEAR', turns: 1 }))];
+    const chat = [...base, user('s'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Rock', target: 'Rowan' }))];
+    const { state, events } = play(chat);
+    assert.equal(state.combat.phase, 'defense');
+    assert.deepEqual(state.combat.attacks.map((a) => a.attacker), ['Moss']);
+    assert.ok(events.get(4).some((e) => /Rock is too afraid to attack; the attack was counted as Moss's/.test(e.text)));
+    // Moss's own attack in the same reply replaces the stand-in (no double hit).
+    const both = play([...base, user('s'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Rock', target: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan', name: 'Vine' }))]).state;
+    assert.deepEqual(both.combat.attacks.map((a) => [a.attacker, a.name]), [['Moss', 'Vine']]);
+    // Nobody left who can attack: refused, and the round moves on.
+    const alone = play([ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 30 }] })), user('x'),
+        ai(tag('STATUS', { target: 'Rock', status: 'FEAR', turns: 1 })), user('s'),
+        ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Rock', target: 'Rowan' }))]).state;
+    assert.equal(alone.combat.round, 2);
+});
