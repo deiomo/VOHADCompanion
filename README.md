@@ -86,6 +86,7 @@ With the combat engine on, the extension rolls for random encounters instead of 
 - **Safe** and **Dangerous** come from World Trackers when they're on. Otherwise the AI is asked to skip the encounter somewhere safe.
 - Swipes keep the same roll. Deleting and resending your message rolls again.
 - **Encounter themes** (optional): one per line, with `x5` at the end for weight (`x0` switches a line off). A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
+- Only the fight the AI was told to start gets the roll's theme and gender. A fight you start yourself, or one that starts somewhere safe where the AI never heard of the roll, stays theme-free. If the AI runs a different fight instead of the rolled one, it marks it `"random": false`.
 - Each roll is saved on your message the first time the AI uses it. Changing the list or the settings later won't change a fight that has already started.
 
 **Story choices**
