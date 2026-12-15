@@ -2,6 +2,7 @@
 
 import { activeEnemies, currentActor, findMember, getLv, waitingMembers } from './core.js';
 import { lvAtmosphere } from './rules.js';
+import { encounterLine } from './encounters.js';
 
 function statusText(entity) {
     const entries = Object.entries(entity.statuses ?? {});
@@ -44,7 +45,7 @@ function teamFromMessage(state, text) {
 
 const ATTACK_ASK = 'If any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.';
 
-function jobText(state, playerMessage) {
+function jobText(state, playerMessage, encounter) {
     const combat = state.combat;
     if (state.gameOver) {
         return 'The game is over. Do not start new encounters or award anything.';
@@ -56,6 +57,10 @@ function jobText(state, playerMessage) {
             const label = { victory: 'VICTORY', escape: 'ESCAPE', truce: 'TRUCE', defeat: 'DEFEAT (the party was overwhelmed; no game over)' }[after.outcome] ?? after.outcome;
             lines.push(`The last battle just ended: ${label}.${after.gold ? ` The engine already added ${after.gold} ${state.currency}.` : ''} Narrate the aftermath briefly.`);
             if (after.drop) lines.push('An item dropped: invent one fitting item and add it with VOHD_GIVE.');
+        }
+        if (encounter) {
+            const line = encounterLine(state.encounter?.pending, encounter.zone);
+            if (line) lines.push(line);
         }
         return lines.join(' ');
     }
@@ -100,9 +105,11 @@ function jobText(state, playerMessage) {
 /**
  * The engine block sent to the AI before each reply.
  * @param {object} state
- * @param {{playerMessage?: string}} [options] the player's message this reply answers
+ * @param {{playerMessage?: string, encounter?: {zone?: string|null}|null}} [options]
+ *   playerMessage: the player's message this reply answers; encounter: pass it (with the
+ *   place's Safe/Dangerous zone if known) to tell the AI about a rolled random encounter
  */
-export function buildStatePrompt(state, { playerMessage = '' } = {}) {
+export function buildStatePrompt(state, { playerMessage = '', encounter = null } = {}) {
     const lv = getLv(state);
     const [pc, ...companions] = state.party;
     const lines = [
@@ -115,6 +122,7 @@ export function buildStatePrompt(state, { playerMessage = '' } = {}) {
     if (combat) {
         const phase = { player: 'PLAYER PHASE', enemy: 'ENEMY TURN', defense: 'DEFENSE PHASE' }[combat.phase];
         lines.push(`Combat: ${combat.cls} | Round ${combat.round} | ${phase}`);
+        if (combat.theme) lines.push(`Encounter theme: ${combat.theme} (keep it until the fight ends)`);
         lines.push(`Enemies: ${combat.enemies.map((enemy) => enemyLine(enemy, combat.cls)).join('; ')}`);
         lines.push(envLine(combat.env));
         if (combat.phase === 'player') {
@@ -127,7 +135,7 @@ export function buildStatePrompt(state, { playerMessage = '' } = {}) {
     if (state.lastEvents?.length) {
         lines.push(`Last results: ${state.lastEvents.map((event) => event.text).join(' ')}`);
     }
-    lines.push(`YOUR JOB THIS REPLY: ${jobText(state, playerMessage)}`);
+    lines.push(`YOUR JOB THIS REPLY: ${jobText(state, playerMessage, encounter)}`);
     return lines.join('\n');
 }
 

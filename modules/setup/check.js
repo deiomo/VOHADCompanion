@@ -7,6 +7,13 @@ const SHEETS = [
     { id: 'vohd-rule-extra-sheets', name: /npc, location & news sheets/i, label: 'NPC, Location & News Sheets' },
 ];
 const COMPANION_TRACKERS = { id: 'vohd-rule-companion-trackers', name: /world trackers by vohad companion/i };
+const ENCOUNTERS = { id: 'vohd-rule-encounters', name: /^\W*encounters\b/i };
+const DOL = /horny enemies|degrees of lewdity/i;
+
+/** The old frequency prompts roll their own dice ({{roll 1d100}}) for random encounters. */
+function isOldDicePrompt(prompt) {
+    return /\{\{roll[: ]+1?d100\}\}/i.test(prompt.content ?? '') && /random encounter/i.test(prompt.content ?? '');
+}
 
 function findPrompt(prompts, { id, name }) {
     // Match on the name too: the Basic preset reuses some identifiers for other prompts.
@@ -18,6 +25,31 @@ function findPrompt(prompts, { id, name }) {
 function findEngineTags(prompts) {
     return prompts.find((p) => /engine tags/i.test(p.name ?? ''))
         ?? prompts.find((p) => /VOHD_[A-Z]+ \{/.test(p.content ?? '') && /\[VOHAD ENGINE\]/.test(p.content ?? ''));
+}
+
+/** Random encounters (rolled by the engine) and the Horny Enemies / DOL mode. */
+function checkEncounters(settings, prompts, { ok, warn, info }) {
+    const enc = settings.engine?.encounters ?? {};
+    const encountersOn = (enc.mode ?? 'anywhere') !== 'off';
+    const oldDice = prompts.filter((p) => p.enabled && isOldDicePrompt(p));
+    const rule = findPrompt(prompts, ENCOUNTERS);
+    if (encountersOn) {
+        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name?.trim()).join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`);
+        if (rule && !rule.enabled) warn('Random encounters are on, but the preset\'s "Encounters" prompt is off. Turn it on so the AI starts the fights the engine rolls.');
+        if (!rule && !oldDice.length) info('This copy of the preset has no "Encounters" prompt. Re-import the latest Fancy preset so the AI knows the engine rolls encounters.');
+        if (rule?.enabled && !oldDice.length) ok('Random encounters are rolled by the engine.');
+    } else if (oldDice.length) {
+        info('Random encounters are off in VOHAD Companion, so the preset\'s own encounter rolls are used.');
+    } else {
+        info('Random encounters are off: only fights the story starts will happen.');
+    }
+
+    const dol = prompts.find((p) => p.enabled && DOL.test(p.name ?? ''));
+    if (!dol) return;
+    if (!settings.engine?.noGameOver) warn('Horny Enemies / DOL mode is on, but "No game over on party wipe" is off. That mode needs it: turn it on under Combat Engine.');
+    if (encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest Fancy preset; its themes go in Random Encounters → Encounter themes.');
+    else if (encountersOn && !String(enc.themes ?? '').trim()) info('Horny Enemies / DOL mode is on, but no encounter themes are set. Paste the theme list (DOL encounter themes.txt in the preset repository) into Random Encounters → Encounter themes.');
+    if (encountersOn && !enc.pickGender) info('Horny Enemies / DOL mode alternates male and female foes: tick "Pick the foe\'s gender" under Random Encounters.');
 }
 
 /**
@@ -88,6 +120,8 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         } else {
             ok('World trackers off: the story AI writes the sheets itself.');
         }
+
+        if (fancy && engineOn) checkEncounters(settings, prompts, { ok, warn, info });
     }
 
     // Connection Profiles.

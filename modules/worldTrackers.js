@@ -264,6 +264,12 @@ export async function worldInterceptor(_chat, _contextSize, _abort, type) {
     setPrompt(worldBlock(world, end));
 }
 
+/** The scene's Safe/Dangerous zone as of message `end` (null when trackers are off or it's unknown). */
+export function getWorldZone(end) {
+    if (!isOn()) return null;
+    return compute(end).world?.scene?.zone || null;
+}
+
 export function getWorldStatePrompt() {
     return worldBlock(compute().world);
 }

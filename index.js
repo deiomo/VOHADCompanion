@@ -6,7 +6,7 @@ import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
-import { WORLD_DEFAULTS, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
+import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
 
@@ -380,6 +380,32 @@ function bindSettingsUI() {
     bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
 
+    // Random encounters (stored under the engine's settings)
+    const enc = () => settings.engine.encounters;
+    const modeSelect = document.getElementById('vohad_enc_mode');
+    const customBox = document.querySelector('.vohad-enc-custom');
+    const showCustom = () => customBox?.classList.toggle('displayNone', enc().mode !== 'custom');
+    if (modeSelect) {
+        modeSelect.value = enc().mode;
+        if (!modeSelect.value) modeSelect.value = ENGINE_DEFAULTS.encounters.mode;
+        modeSelect.addEventListener('change', () => {
+            enc().mode = modeSelect.value;
+            saveSettingsDebounced();
+            showCustom();
+            evaluateState();
+        });
+    }
+    showCustom();
+    const intIn = (value, min, max, fallback) => {
+        const number = parseInt(value, 10);
+        return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+    };
+    bindInput('#vohad_enc_chance', () => enc().chance, (v) => { enc().chance = intIn(v, 0, 100, ENGINE_DEFAULTS.encounters.chance); }, evaluateState);
+    bindCheckbox('#vohad_enc_anywhere', () => enc().anywhere, (v) => { enc().anywhere = v; }, evaluateState);
+    bindInput('#vohad_enc_cooldown', () => enc().cooldown, (v) => { enc().cooldown = intIn(v, 0, 50, ENGINE_DEFAULTS.encounters.cooldown); }, evaluateState);
+    bindCheckbox('#vohad_enc_gender', () => enc().pickGender, (v) => { enc().pickGender = v; }, evaluateState);
+    bindInput('#vohad_enc_themes', () => enc().themes, (v) => { enc().themes = v; }, evaluateState);
+
     // World trackers
     const clampInt = (value, min, max, fallback) => {
         const number = parseInt(value, 10);
@@ -400,7 +426,7 @@ function bindSettingsUI() {
 
 async function init() {
     getSettings();
-    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings()) });
+    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings()), zone: getWorldZone });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
     globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();

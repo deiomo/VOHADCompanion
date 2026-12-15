@@ -5,6 +5,7 @@ import { getContext } from '../../../../extensions.js';
 import { replayChat, findMember } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { undoRange } from './engine/undo.js';
+import { ENCOUNTER_DEFAULTS, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 
 const PROMPT_KEY = 'vohad_engine_state';
@@ -23,6 +24,7 @@ export const ENGINE_DEFAULTS = {
     keyboard: true,
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
+    encounters: { ...ENCOUNTER_DEFAULTS },
 };
 
 export const SHRINK_MODES = ['phone', 'always', 'never'];
@@ -32,6 +34,7 @@ let latest = null;
 let renderTimer = null;
 let writing = false;
 let checkSetup = null;
+let getZone = () => null;
 
 function engineSettings() {
     return getSettingsRef().engine ?? ENGINE_DEFAULTS;
@@ -51,6 +54,7 @@ export function computeEngine(upTo) {
         baseMaxHp: Number(settings.baseMaxHp) || ENGINE_DEFAULTS.baseMaxHp,
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
+        encounters: resolveEncounterRules(settings.encounters),
         upTo,
         tagCache,
     });
@@ -75,7 +79,19 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     const upTo = dropLast ? chat.length - 2 : chat.length - 1;
     const { state } = computeEngine(dropLast ? upTo : undefined);
     const answering = chat[upTo];
-    setPrompt(buildStatePrompt(state, { playerMessage: answering?.is_user ? answering.mes : '' }));
+    // Writing as you (impersonate) or quietly is no time to spring an encounter.
+    const encounter = type === 'impersonate' || type === 'quiet' ? null : { zone: safeZone(upTo) };
+    setPrompt(buildStatePrompt(state, { playerMessage: answering?.is_user ? answering.mes : '', encounter }));
+}
+
+/** Safe/Dangerous from World Trackers, when they run; null when unknown. */
+function safeZone(upTo) {
+    try {
+        return getZone(upTo) ?? null;
+    } catch (error) {
+        console.warn('[VOHAD Companion] Could not read the zone.', error);
+        return null;
+    }
 }
 
 function sendCommand(text, autoSend) {
@@ -297,7 +313,8 @@ function registerCommand() {
                 return '';
             }
             if (!text || text.toLowerCase() === 'state') {
-                const prompt = buildStatePrompt(computeEngine().state);
+                const chat = getContext().chat ?? [];
+                const prompt = buildStatePrompt(computeEngine().state, { encounter: { zone: safeZone(chat.length - 1) } });
                 await getContext().callGenericPopup(`<pre class="vohad-state-popup">${escapeHtml(prompt)}</pre>`, 1);
                 return prompt;
             }
@@ -324,9 +341,10 @@ function escapeHtml(text) {
     return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
 }
 
-export function initEngine(getSettings, { onCheck } = {}) {
+export function initEngine(getSettings, { onCheck, zone } = {}) {
     getSettingsRef = getSettings;
     checkSetup = onCheck ?? null;
+    if (zone) getZone = zone;
     globalThis.vohadEngineInterceptor = engineInterceptor;
     bindWritingEvents();
     // Capture phase: SillyTavern's own arrow keys (swipes) must not see keys the HUD used.

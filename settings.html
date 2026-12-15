@@ -196,6 +196,48 @@
             </div>
             <div class="inline-drawer vohad-section">
                 <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>Random Encounters</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <p class="vohad-sublabel">The combat engine rolls for random encounters and tells the AI to start a fight only when the roll hits. Needs the combat engine and the <b>Fancy</b> preset's "Encounters" prompt. Fights NPCs start for their own reasons still happen any time.</p>
+                <div class="vohad-field-row">
+                    <label for="vohad_enc_mode">How often</label>
+                    <select id="vohad_enc_mode" class="text_pole">
+                        <option value="off">Off (only fights the story starts)</option>
+                        <option value="normal">Normal: 30%, dangerous places only, a short rest after fights</option>
+                        <option value="anywhere">Fight anywhere: 30%, safe places too (default)</option>
+                        <option value="chaos">Chaos: 50%, dangerous places only, no rest</option>
+                        <option value="custom">Custom</option>
+                    </select>
+                </div>
+                <div class="vohad-enc-custom">
+                    <div class="vohad-field-row">
+                        <label for="vohad_enc_chance">Chance per story reply (%)</label>
+                        <input id="vohad_enc_chance" type="number" min="0" max="100" class="text_pole" />
+                    </div>
+                    <label class="checkbox_label">
+                        <input id="vohad_enc_anywhere" type="checkbox" />
+                        <span>Safe places too (and may interrupt conversations)</span>
+                    </label>
+                    <div class="vohad-field-row">
+                        <label for="vohad_enc_cooldown">Story replies of rest after a fight</label>
+                        <input id="vohad_enc_cooldown" type="number" min="0" max="50" class="text_pole" />
+                    </div>
+                </div>
+                <label class="checkbox_label">
+                    <input id="vohad_enc_gender" type="checkbox" />
+                    <span>Pick the foe's gender (male or female) for each random encounter</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_enc_themes">Encounter themes (optional, one per line, add <code>x5</code> for weight)</label>
+                    <textarea id="vohad_enc_themes" class="text_pole" rows="5" placeholder="Duel of honour&#10;Prank war&#10;Lost and grumpy x3&#10;Whatever fits x10"></textarea>
+                </div>
+                <p class="vohad-sublabel">A theme is rolled once per random encounter and kept for the whole fight; it shows under the battle header. Safe and Dangerous places come from World Trackers when they're on; otherwise the AI judges the place. Swipes don't reroll an encounter; deleting and resending your message does.</p>
+                </div>
+            </div>
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
                     <b>World Trackers</b>
                     <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
                 </div>
