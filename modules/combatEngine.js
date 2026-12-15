@@ -8,7 +8,7 @@ import { gateMessages, rulePhases } from './engine/ruleGate.js';
 import { findChoices } from './engine/choices.js';
 import { isSystemMessage } from './engine/text.js';
 import { undoRange } from './engine/undo.js';
-import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, resolveEncounterRules } from './engine/encounters.js';
+import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, encounterLine, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 import { canFloat, defaultRect } from './hudWindow.js';
 
@@ -219,6 +219,7 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     saveRoll(state, answering, upTo);
     // Writing as you (impersonate) or quietly is no time to spring an encounter.
     const encounter = type === 'impersonate' || type === 'quiet' ? null : { zone: safeZone(upTo) };
+    markEncounterTold(state, answering, encounter);
     const playerMessage = answering?.is_user ? answering.mes : '';
     setPrompt(buildStatePrompt(state, { playerMessage, encounter }));
     phasesNow = rulePhases(state, playerMessage);
@@ -249,9 +250,28 @@ function saveRoll(state, message, index) {
     const roll = state.encounter?.lastRoll;
     if (!roll || roll.stored || roll.at !== index || !message?.is_user || message.extra?.vohad_encounter) return;
     message.extra ??= {};
-    message.extra.vohad_encounter = roll.result;
+    // tracked: this chat also notes whether the AI was told (see markEncounterTold).
+    message.extra.vohad_encounter = { ...roll.result, tracked: true };
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[VOHAD Companion] Could not save the encounter roll.', error)), 500);
+}
+
+/**
+ * Notes on the message being answered whether this reply's AI is told about the rolled
+ * encounter, so a fight it starts takes the roll's theme only if it knew about the roll.
+ * Quiet and impersonate generations don't count: the reply that matters comes after them.
+ */
+function markEncounterTold(state, message, encounter) {
+    const pending = state.encounter?.pending;
+    if (!encounter || !message || !pending || state.combat) return;
+    const told = Boolean(encounterLine(pending, encounter.zone));
+    const before = message.extra?.vohad_enc_told;
+    if (told ? before === pending.at : before === undefined) return;
+    message.extra ??= {};
+    if (told) message.extra.vohad_enc_told = pending.at;
+    else delete message.extra.vohad_enc_told;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[VOHAD Companion] Could not save the encounter note.', error)), 500);
 }
 
 /** Safe/Dangerous from World Trackers, when they run; null when unknown. */

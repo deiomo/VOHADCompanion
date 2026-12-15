@@ -364,6 +364,8 @@ function startOrJoinEncounter(state, data, rng, events) {
         // seed: ties CONFUSED rolls to this fight without using the tag's dice (enemy HP stays as it was).
         const seed = hashString(`${cls}|${entries.map((entry) => cleanText(entry.name, 40)).join('|')}`);
         state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, defenses: [], options: null, env: null, fresh: [], stats: newStats(), seed };
+        // "random": false: the AI ran the player's or the story's fight instead of a rolled encounter.
+        if (data.random === false || /^(false|no)$/i.test(String(data.random ?? ''))) state.combat.notRandom = true;
         state.aftermath = null;
         say(events, 'info', `${cls} begins!`);
     } else if (data.class || data.cls) {
@@ -1288,6 +1290,8 @@ function storedRoll(saved) {
         theme: cleanText(saved.theme, 200) || null,
         ...(typeof saved.anywhere === 'boolean' ? { anywhere: saved.anywhere } : {}),
         ...(typeof saved.interrupt === 'boolean' ? { interrupt: saved.interrupt } : {}),
+        // Saved by 1.13.1+, which also records on each answered message whether the AI was told.
+        ...(saved.tracked === true ? { tracked: true } : {}),
     };
 }
 
@@ -1307,18 +1311,32 @@ function encounterOnUser(state, message, index, rules) {
     if (!result.hit) return;
     const { roll, foes, gender, theme } = result;
     enc.pending = {
-        at: index, roll, foes, gender: gender ?? null, theme: theme ?? null,
+        at: index, roll, foes, gender: gender ?? null, theme: theme ?? null, tracked: stored?.tracked === true,
         anywhere: stored?.anywhere ?? rules.anywhere, interrupt: stored?.interrupt ?? rules.interrupt, waited: 0,
     };
 }
 
+/**
+ * Was the AI told about the rolled encounter when it wrote the reply that started this fight?
+ * The interceptor marks the message it answered (`vohad_enc_told` = the roll's message index).
+ * Rolls saved before 1.13.1 have no marks: those keep the old rule (any fight takes the theme).
+ */
+function encounterWasTold(pending, answered) {
+    if (!pending.tracked) return true;
+    return answered?.extra?.vohad_enc_told === pending.at;
+}
+
 /** After any message: a fight that starts takes the rolled encounter's theme; rests count up. */
-function encounterAfter(state, message, wasFighting) {
+function encounterAfter(state, message, wasFighting, answered = null) {
     const enc = state.encounter;
     if (!wasFighting && state.combat) {
         // Random encounters are NORMAL (or MINI-BOSS when the story calls for it). A BOSS-class fight
-        // starting now is the story's own fight: it doesn't take the encounter's theme.
-        if (enc.pending && R.RANDOM_ENCOUNTER_CLASSES.includes(state.combat.cls)) {
+        // starting now is the story's own fight: it doesn't take the encounter's theme. Nor does a
+        // fight the AI wasn't told to start, or one it marked "random": false (the player's own).
+        const isRolled = enc.pending && R.RANDOM_ENCOUNTER_CLASSES.includes(state.combat.cls)
+            && !state.combat.notRandom && encounterWasTold(enc.pending, answered);
+        delete state.combat.notRandom;
+        if (isRolled) {
             if (enc.pending.theme) state.combat.theme = enc.pending.theme;
             if (enc.pending.gender) state.combat.foeGender = enc.pending.gender;
             state.combat.random = true;
@@ -1363,7 +1381,7 @@ export function replayChat(chat, options = {}) {
         const fighting = Boolean(state.combat);
         if (options.encounters && message?.is_user && !fighting && !state.gameOver) encounterOnUser(state, message, index, options.encounters);
         const happened = applyMessage(state, message, index, tags);
-        if (message) encounterAfter(state, message, fighting);
+        if (message) encounterAfter(state, message, fighting, index > 0 ? chat[index - 1] : null);
         if (happened.length) events.set(index, happened);
         if (message && !isSystemMessage(message)) {
             if (message.is_user) {

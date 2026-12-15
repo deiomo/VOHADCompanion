@@ -196,3 +196,55 @@ test('per-chat choices win over the settings; unknown values mean "use the setti
     assert.deepEqual(chatChoices({ encounters: 'sometimes', nsfw: true }), { encounters: 'default', nsfw: 'default' });
     assert.equal(settings.mode, 'normal', 'the settings themselves are not changed');
 });
+
+// ---------- which fight is the rolled one (1.13.1) ----------
+
+const rolled = (extra = {}) => ({ roll: 5, hit: true, foes: '1 enemy', gender: 'female', theme: 'Rolled theme', anywhere: true, interrupt: false, tracked: true, ...extra });
+const userRolled = (told, saved = rolled()) => ({ ...user('We walk.'), extra: { vohad_encounter: saved, ...(told ? { vohad_enc_told: 1 } : {}) } });
+
+test('rolled encounter: a fight the AI was told to start takes the theme', () => {
+    const { state } = play([ai('Hello.'), userRolled(true), ai(`Glep leaps out! ${encounterTag}`)], never());
+    assert.equal(state.combat.theme, 'Rolled theme');
+    assert.equal(state.combat.foeGender, 'female');
+    assert.equal(state.combat.random, true);
+});
+
+test('rolled encounter: a fight the AI was never told about (safe place) does not', () => {
+    const { state } = play([ai('Hello.'), userRolled(false), ai(`Jimble challenges you! ${encounterTag}`)], never());
+    assert.ok(state.combat);
+    assert.equal(state.combat.theme, undefined);
+    assert.equal(state.combat.foeGender, undefined);
+    assert.ok(!state.combat.random);
+    assert.equal(state.encounter.pending, null, 'the roll is used up either way');
+});
+
+test('rolled encounter: "random": false keeps the player\'s own fight theme-free', () => {
+    for (const flag of [false, 'false', 'no']) {
+        const tagged = tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies: [{ name: 'Jimble' }], random: flag });
+        const { state } = play([ai('Hello.'), userRolled(true), ai(`You punch Jimble. ${tagged}`)], never());
+        assert.equal(state.combat.theme, undefined, String(flag));
+        assert.ok(!('notRandom' in state.combat));
+    }
+    const yes = tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies: [{ name: 'Glep' }], random: true });
+    assert.equal(play([ai('Hello.'), userRolled(true), ai(yes)], never()).state.combat.theme, 'Rolled theme');
+});
+
+test('rolled encounter: held for a scene, then started: told on the second message counts', () => {
+    const next = { ...user('We keep talking.'), extra: { vohad_enc_told: 1 } };
+    const chat = [ai('Hello.'), userRolled(true), ai('A tearful talk goes on.'), next, ai(`Glep leaps out! ${encounterTag}`)];
+    assert.equal(play(chat, never()).state.combat.theme, 'Rolled theme');
+    const stale = { ...user('We keep talking.'), extra: { vohad_enc_told: 0 } };
+    const chat2 = [ai('Hello.'), userRolled(true), ai('A tearful talk goes on.'), stale, ai(`Glep leaps out! ${encounterTag}`)];
+    assert.equal(play(chat2, never()).state.combat.theme, undefined, 'a note for another roll does not count');
+});
+
+test('rolled encounter: rolls saved before 1.13.1 keep the old rule', () => {
+    const { tracked: _t, ...old } = rolled();
+    const { state } = play([ai('Hello.'), userRolled(false, old), ai(`Glep leaps out! ${encounterTag}`)], never());
+    assert.equal(state.combat.theme, 'Rolled theme');
+});
+
+test('rolled encounter: the AI is told how to opt out', () => {
+    const line = encounterLine({ foes: '1 enemy', theme: 'X', anywhere: true, waited: 0 }, 'Safe');
+    assert.match(line, /"random": false/);
+});
