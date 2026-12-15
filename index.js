@@ -4,7 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
 import { isSystemMessage } from './modules/engine/text.js';
@@ -380,6 +380,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
     bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
     bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
+    bindCheckbox('#vohad_engine_trim_rules', () => settings.engine.trimRules !== false, (v) => { settings.engine.trimRules = v; }, () => {});
     const layoutSelect = document.getElementById('vohad_engine_layout');
     if (layoutSelect) {
         layoutSelect.value = settings.engine.hudLayout === 'floating' ? 'floating' : 'docked';
@@ -537,6 +538,7 @@ async function init() {
     eventSource.on(event_types.MESSAGE_SWIPED, evaluateState);
     eventSource.on(event_types.MESSAGE_DELETED, restoreState);
     eventSource.on(event_types.CHAT_CHANGED, handleChatChanged);
+    if (event_types.CHAT_COMPLETION_PROMPT_READY) eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, gateRulePrompts);
     eventSource.on(event_types.MESSAGE_EDITED, evaluateState);
     eventSource.on(event_types.MESSAGE_SWIPE_DELETED, evaluateState);
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, evaluateState);

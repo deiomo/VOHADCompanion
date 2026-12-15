@@ -4,6 +4,7 @@ import { extension_prompt_roles, extension_prompt_types, saveSettingsDebounced }
 import { getContext } from '../../../../extensions.js';
 import { replayChat, findMember } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
+import { gateMessages, rulePhases } from './engine/ruleGate.js';
 import { undoRange } from './engine/undo.js';
 import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
@@ -23,6 +24,8 @@ export const ENGINE_DEFAULTS = {
     depth: 0,
     noGameOver: false,
     keyboard: true,
+    // Send only the battle rules (marked in the Fancy preset) that the next reply needs.
+    trimRules: true,
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
     encounters: { ...ENCOUNTER_DEFAULTS },
@@ -40,6 +43,8 @@ let renderTimer = null;
 let writing = false;
 let checkSetup = null;
 let getZone = () => null;
+// The rule phases of the reply being generated (set before each generation).
+let phasesNow = null;
 
 function engineSettings() {
     return getSettingsRef().engine ?? ENGINE_DEFAULTS;
@@ -167,6 +172,7 @@ function setPrompt(text) {
 export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     if (!isOn()) {
         setPrompt('');
+        phasesNow = null;
         return;
     }
     const chat = getContext().chat ?? [];
@@ -177,7 +183,24 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     saveRoll(state, answering, upTo);
     // Writing as you (impersonate) or quietly is no time to spring an encounter.
     const encounter = type === 'impersonate' || type === 'quiet' ? null : { zone: safeZone(upTo) };
-    setPrompt(buildStatePrompt(state, { playerMessage: answering?.is_user ? answering.mes : '', encounter }));
+    const playerMessage = answering?.is_user ? answering.mes : '';
+    setPrompt(buildStatePrompt(state, { playerMessage, encounter }));
+    phasesNow = rulePhases(state, playerMessage);
+}
+
+/**
+ * Runs on every chat-completion request (CHAT_COMPLETION_PROMPT_READY): drops the marked
+ * battle rules this reply doesn't need. With the engine or the option off, every rule is
+ * sent and only the markers are removed.
+ */
+export function gateRulePrompts(eventData) {
+    try {
+        const trim = isOn() && engineSettings().trimRules !== false && phasesNow;
+        const removed = gateMessages(eventData?.chat, trim ? phasesNow : null);
+        if (trim && removed && !eventData?.dryRun) console.debug(`[VOHAD Companion] Rules for ${[...phasesNow].join(', ')}: skipped ${removed} characters of other battle rules.`);
+    } catch (error) {
+        console.warn('[VOHAD Companion] Could not trim the battle rules; sending all of them.', error);
+    }
 }
 
 let saveTimer = null;
@@ -262,6 +285,7 @@ function draw() {
 export function refreshEngine() {
     if (!isOn()) {
         latest = null;
+        phasesNow = null;
         setPrompt('');
         removeHud();
         renderMessageResults(new Map(), { enabled: false, battle: null, inBattle: false });
@@ -269,6 +293,7 @@ export function refreshEngine() {
     }
     latest = computeEngine();
     setPrompt(buildStatePrompt(latest.state));
+    phasesNow = rulePhases(latest.state);
     clearTimeout(renderTimer);
     renderTimer = setTimeout(draw, 30);
     return latest.state.usesEngine ? fxStateFromEngine(latest.state) : null;

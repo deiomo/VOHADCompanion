@@ -184,6 +184,30 @@ function hasStatus(entity, status) {
     return (entity?.statuses?.[status] ?? 0) > 0;
 }
 
+/**
+ * What a CONFUSED enemy's attack does this round, decided ahead so the AI can be told before it
+ * writes the attacks: {kind: 'normal'|'miss'|'self'|'ally', target?}. null when not confused.
+ */
+export function wildAttack(state, enemy) {
+    const combat = state?.combat;
+    if (!combat || !enemy || enemy.state !== 'active' || !hasStatus(enemy, 'CONFUSED') || hasStatus(enemy, 'FEAR')) return null;
+    const rng = makeRng(hashString(`${combat.seed ?? ''}|${combat.round}|${enemy.name}|confused`));
+    const roll = rng();
+    if (roll < R.CONFUSED_ODDS.miss) return { kind: 'miss' };
+    if (roll < R.CONFUSED_ODDS.miss + R.CONFUSED_ODDS.self) return { kind: 'self', target: enemy.name };
+    if (roll < R.CONFUSED_ODDS.miss + R.CONFUSED_ODDS.self + R.CONFUSED_ODDS.ally) {
+        const others = activeEnemies(state).filter((other) => other !== enemy).map((other) => other.name).sort();
+        return others.length ? { kind: 'ally', target: others[Math.floor(rng() * others.length)] } : { kind: 'miss' };
+    }
+    return { kind: 'normal' };
+}
+
+/** True when this enemy attacks the party this round (active, not afraid, not confused into a wild swing). */
+export function canAttack(state, enemy) {
+    if (!enemy || enemy.state !== 'active' || hasStatus(enemy, 'FEAR')) return false;
+    return (wildAttack(state, enemy)?.kind ?? 'normal') === 'normal';
+}
+
 /** Gives a status that lasts through the next full round. */
 function giveStatus(state, entity, status, turns) {
     entity.statuses[status] = turns;
@@ -258,7 +282,9 @@ function startOrJoinEncounter(state, data, rng, events) {
             return;
         }
         if (cls === 'BATTLE OF HOPES AND DREAMS') state.hopesUsed = true;
-        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, env: null, fresh: [], stats: newStats() };
+        // seed: ties CONFUSED rolls to this fight without using the tag's dice (enemy HP stays as it was).
+        const seed = hashString(`${cls}|${entries.map((entry) => cleanText(entry.name, 40)).join('|')}`);
+        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, defenses: [], options: null, env: null, fresh: [], stats: newStats(), seed };
         state.aftermath = null;
         say(events, 'info', `${cls} begins!`);
     } else if (data.class || data.cls) {
@@ -569,7 +595,7 @@ function doAttack(state, data, rng, events) {
         // that hasn't attacked yet (damage depends on the battle class, not on who attacks).
         // Ignoring it would leave the fight waiting for an attack that never comes.
         const attacked = new Set(combat.attacks.map((attack) => attack.attacker));
-        attacker = activeEnemies(state).find((enemy) => !attacked.has(enemy.name) && !hasStatus(enemy, 'FEAR')) ?? null;
+        attacker = activeEnemies(state).find((enemy) => !attacked.has(enemy.name) && canAttack(state, enemy)) ?? null;
         if (!attacker) {
             say(events, 'warn', `Attack from unknown or inactive enemy "${cleanText(named) || '?'}" was ignored.`);
             return;
@@ -578,6 +604,10 @@ function doAttack(state, data, rng, events) {
     }
     if (hasStatus(attacker, 'FEAR')) {
         say(events, 'info', `${attacker.name} is too afraid to attack.`);
+        return;
+    }
+    if (!canAttack(state, attacker)) {
+        say(events, 'info', `${attacker.name} is CONFUSED; its attack goes wild instead.`);
         return;
     }
     if (combat.phase === 'player' && waitingMembers(state).length) {
@@ -656,9 +686,56 @@ function doDefend(state, data, rng, events) {
             }
         }
     }
+    logDefenses(state, results);
     combat.attacks = [];
     if (!state.party.some((m) => !m.downed)) return;
     startNextRound(state, rng, events);
+}
+
+/** Remembers what each member did to defend ("move"), so later rounds can spot repeated habits. */
+function logDefenses(state, results) {
+    const combat = state.combat;
+    combat.defenses ??= [];
+    for (const result of results) {
+        const member = result?.target ? findMember(state, result.target) : null;
+        const move = cleanText(result?.move ?? result?.defense ?? result?.action, 80);
+        if (!member || !move) continue;
+        if (combat.defenses.some((entry) => entry.round === combat.round && entry.name === member.name)) continue;
+        combat.defenses.push({
+            round: combat.round,
+            name: member.name,
+            move,
+            verdict: R.normalizeVerdict(result.verdict, R.DEFENSE_VERDICTS, null),
+        });
+    }
+    combat.defenses = combat.defenses.slice(-R.DEFENSE_LOG_SIZE);
+}
+
+/** A CONFUSED enemy's wild swing: a miss, or a hit on itself or another enemy (never below 1 HP). */
+function applyWildAttacks(state, events) {
+    const combat = state.combat;
+    if (!combat || combat.wildRound === combat.round) return;
+    combat.wildRound = combat.round;
+    for (const enemy of activeEnemies(state)) {
+        const wild = wildAttack(state, enemy);
+        if (!wild || wild.kind === 'normal') continue;
+        if (wild.kind === 'miss') {
+            say(events, 'good', `${enemy.name} is CONFUSED and attacks wildly, hitting nobody.`);
+            continue;
+        }
+        const target = findEnemy(combat, wild.target, { activeOnly: true });
+        if (!target) {
+            say(events, 'good', `${enemy.name} is CONFUSED and attacks wildly, hitting nobody.`);
+            continue;
+        }
+        const rng = makeRng(hashString(`${combat.seed ?? ''}|${combat.round}|${enemy.name}|wild-damage`));
+        const damage = Math.max(1, Math.round(target.maxHp * (R.CONFUSED_DAMAGE[0] + rng() * (R.CONFUSED_DAMAGE[1] - R.CONFUSED_DAMAGE[0]))));
+        const dealt = Math.min(damage, Math.max(0, target.hp - 1));
+        target.hp -= dealt;
+        tally(state, 'dealt', dealt);
+        const whom = target === enemy ? 'itself' : target.name;
+        say(events, 'good', `${enemy.name} is CONFUSED and hits ${whom} for ${dealt}. ${target.name} HP ${target.hp}/${target.maxHp}.`);
+    }
 }
 
 function tickStatuses(entity, rng, events, isEnemy, fresh, state = null) {
@@ -1024,10 +1101,13 @@ function settle(state, rng, events) {
     if (state.combat && state.combat.phase === 'player' && !waitingMembers(state).length) {
         state.combat.phase = 'enemy';
     }
-    // Enemies with FEAR don't attack. If none can, the enemy turn has nothing in it: next round
-    // (otherwise the fight would wait for attacks that are always refused).
-    if (state.combat?.phase === 'enemy' && activeEnemies(state).every((enemy) => hasStatus(enemy, 'FEAR'))) {
-        say(events, 'info', 'Every enemy is too afraid to attack. Next round.');
+    // The enemies' turn has come (or its attacks are in): CONFUSED enemies swing wildly.
+    if (state.combat && (state.combat.phase === 'enemy' || state.combat.phase === 'defense')) applyWildAttacks(state, events);
+    // Afraid or wildly confused enemies don't attack. If none can, the enemy turn has nothing in
+    // it: next round (otherwise the fight would wait for attacks that are always refused).
+    if (state.combat?.phase === 'enemy' && !activeEnemies(state).some((enemy) => canAttack(state, enemy))) {
+        const allAfraid = activeEnemies(state).every((enemy) => hasStatus(enemy, 'FEAR'));
+        say(events, 'info', allAfraid ? 'Every enemy is too afraid to attack. Next round.' : 'No enemy can attack this round. Next round.');
         startNextRound(state, rng, events);
     }
 }
@@ -1117,12 +1197,14 @@ function encounterOnUser(state, message, index, rules) {
 function encounterAfter(state, message, wasFighting) {
     const enc = state.encounter;
     if (!wasFighting && state.combat) {
-        if (enc.pending) {
+        // Random encounters are NORMAL (or MINI-BOSS when the story calls for it). A BOSS-class fight
+        // starting now is the story's own fight: it doesn't take the encounter's theme.
+        if (enc.pending && R.RANDOM_ENCOUNTER_CLASSES.includes(state.combat.cls)) {
             if (enc.pending.theme) state.combat.theme = enc.pending.theme;
             if (enc.pending.gender) state.combat.foeGender = enc.pending.gender;
             state.combat.random = true;
-            enc.pending = null;
         }
+        enc.pending = null;
         return;
     }
     if (wasFighting && !state.combat) {

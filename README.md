@@ -57,6 +57,9 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.
 - **Hidden messages still count.** Summary and memory extensions (and `/hide`) hide old messages from the AI, but the HUD, party, items and LV keep everything that happened in them. Only real system messages (narrator, comments, tool calls) are skipped.
 - If the AI forgets a status or names an enemy that is already down, the engine fills in for it, so a battle can't get stuck: an attack from a defeated or unknown enemy is counted for an enemy that hasn't attacked yet, and when every enemy is too afraid to attack, the round moves on.
+- **Defense habits:** the AI notes what each member did to defend ("ducked behind the fruit crates"). When enemies attack again, the engine block lists everyone's last few defenses, so the AI can tell a repeated habit (judged harsher; stronger foes bait it) from a new idea, even another creative dodge, which is judged on its own merit.
+- **CONFUSED enemies** are decided by the engine: each round a confused enemy may miss everyone, hit itself or hit another enemy (never below 1 HP), or attack normally. The AI is told before it writes the attacks.
+- **Only the rules a reply needs:** the Fancy preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,400 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
 
 **Random encounters**
 
@@ -69,7 +72,7 @@ With the combat engine on, the extension rolls for random encounters instead of 
 | Chaos | 50% | Dangerous places only | none |
 | Custom | you choose | you choose | you choose |
 
-- Your message is rolled once, outside fights. On a hit, the engine block tells the AI `RANDOM ENCOUNTER: start a fight in this reply with 2 enemies…`. On a miss, the AI is told nothing, so story replies don't carry dice rules.
+- Your message is rolled once, outside fights. On a hit, the engine block tells the AI `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with 2 enemies…`. On a miss, the AI is told nothing, so story replies don't carry dice rules.
 - If a fight would break a big emotional scene, the AI may hold it for one reply; then it has to start it. (In **Fight anywhere** it may interrupt.)
 - **Safe** and **Dangerous** come from World Trackers when they're on. Otherwise the AI is asked to skip the encounter somewhere safe.
 - Swipes keep the same roll. Deleting and resending your message rolls again.

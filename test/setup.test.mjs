@@ -188,3 +188,15 @@ test('this chat\'s own choices are checked, and fixed in the chat', () => {
     const onHere = checkSetup({ settings: off, mainApi: 'openai', prompts, chat: { encounters: 'chaos', nsfw: 'on' } });
     assert.deepEqual(warnings(onHere), [], 'the chat turns both on, so the DOL prompt is right');
 });
+
+test('notes an older Fancy preset that sends every battle rule', () => {
+    const marked = { identifier: 'x1', name: 'Turn Cycle', content: '<!-- VOHAD rules: turn -->\nRules\n<!-- /VOHAD rules -->' };
+    const infos = (result) => result.filter((r) => r.level === 'info').map((r) => r.text).join();
+    const old = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS)] });
+    assert.match(infos(old), /sends every battle rule/);
+    const fresh = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(marked)] });
+    assert.doesNotMatch(infos(fresh), /sends every battle rule/);
+    assert.ok(fresh.some((r) => /only when a reply needs them/.test(r.text)));
+    const optOut = checkSetup({ settings: settings({ engine: { enabled: true, trimRules: false } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS)] });
+    assert.doesNotMatch(infos(optOut), /sends every battle rule/);
+});

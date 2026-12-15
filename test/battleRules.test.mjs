@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { replayChat, wildAttack, canAttack } from '../modules/engine/core.js';
+import { buildStatePrompt } from '../modules/engine/prompt.js';
+import { gateMessages, gateText, rulePhases } from '../modules/engine/ruleGate.js';
+import { resolveEncounterRules } from '../modules/engine/encounters.js';
+
+const ai = (mes) => ({ mes, is_user: false });
+const user = (mes) => ({ mes, is_user: true });
+const tag = (name, data) => `<!-- VOHD_${name} ${JSON.stringify(data)} -->`;
+const play = (chat, opts = {}) => replayChat(chat, { pcName: 'Rowan', ...opts });
+const start = (enemies = [{ name: 'Moss', hp: 40 }]) => ai(tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies }));
+
+// ---------- defense log ----------
+
+function defendRound(chat, move, verdict = 'clean') {
+    chat.push(user('FIGHT'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan', name: 'Spores' })));
+    chat.push(user(move), ai(tag('DEFEND', { results: [{ target: 'Rowan', verdict, move }] })));
+}
+
+test('defense moves are remembered and shown when attacks are written and judged', () => {
+    const chat = [start()];
+    defendRound(chat, 'rolled behind the crates');
+    defendRound(chat, 'rolled behind the crates', 'glancing');
+    // Round 3: the last (only) party turn asks for attacks, so the block shows the habits.
+    const { state } = play(chat);
+    assert.equal(state.combat.round, 3);
+    assert.deepEqual(state.combat.defenses.map((d) => [d.round, d.move, d.verdict]), [
+        [1, 'rolled behind the crates', 'clean'],
+        [2, 'rolled behind the crates', 'glancing'],
+    ]);
+    const prompt = buildStatePrompt(state);
+    assert.match(prompt, /Recent defenses: Rowan: rolled behind the crates \(round 1, clean\); rolled behind the crates \(round 2, glancing\)/);
+    // Defense phase: the job asks for "move" and points at the log.
+    chat.push(user('FIGHT'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan', name: 'Spores' })));
+    const defense = buildStatePrompt(play(chat).state);
+    assert.match(defense, /"move"/);
+    assert.match(defense, /repeated habit is judged harsher/);
+});
+
+test('no log line before anyone has defended, and none mid-round', () => {
+    const chat = [start(), ai(tag('JOIN', { name: 'Ari' }))];
+    const prompt = buildStatePrompt(play(chat).state);
+    assert.doesNotMatch(prompt, /Recent defenses/);
+    assert.doesNotMatch(prompt, /repeated habit/);
+});
+
+test('a defense without "move" still works and logs nothing', () => {
+    const chat = [start()];
+    chat.push(user('FIGHT'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan' })));
+    chat.push(user('dodge'), ai(tag('DEFEND', { results: [{ target: 'Rowan', verdict: 'clean' }] })));
+    const { state } = play(chat);
+    assert.equal(state.combat.round, 2);
+    assert.deepEqual(state.combat.defenses, []);
+});
+
+// ---------- CONFUSED ----------
+
+/** Plays rounds where Moss is kept CONFUSED until each kind of wild swing has been seen. */
+test('CONFUSED enemies sometimes swing wildly; the AI is told ahead and the engine applies it', () => {
+    const seen = new Set();
+    for (let round = 1; round <= 40 && seen.size < 4; round++) {
+        const chat = [start([{ name: 'Moss', hp: 40 }, { name: 'Pup', hp: 40 }])];
+        for (let r = 1; r < round; r++) {
+            chat.push(user('x'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan' }) + tag('ATTACK', { attacker: 'Pup', target: 'Rowan' })));
+            chat.push(user('y'), ai(tag('DEFEND', { results: [{ target: 'Rowan', verdict: 'clean' }] })));
+        }
+        chat.push(user('confuse it'), ai(tag('STATUS', { target: 'Moss', status: 'CONFUSED', turns: 1 })));
+        const before = play(chat).state;
+        if (!before.combat || before.combat.phase !== 'player') continue;
+        const wild = wildAttack(before, before.combat.enemies[0]);
+        seen.add(wild.kind);
+        const prompt = buildStatePrompt(before);
+        if (wild.kind === 'normal') {
+            assert.ok(canAttack(before, before.combat.enemies[0]));
+            assert.doesNotMatch(prompt, /attack goes wild/);
+            continue;
+        }
+        assert.match(prompt, /Moss is CONFUSED: its attack goes wild/);
+        assert.doesNotMatch(prompt, /Attacking now: [^.]*Moss/);
+        // The AI writes Pup's attack only; Moss's wild swing is applied by the engine.
+        chat.push(user('z'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Pup', target: 'Rowan' })));
+        const { state, events } = play(chat);
+        const text = events.get(chat.length - 1).map((e) => e.text).join(' ');
+        assert.match(text, /Moss is CONFUSED and (attacks wildly|hits)/);
+        assert.equal(state.combat.phase, 'defense');
+        assert.equal(state.combat.attacks.length, 1);
+        for (const enemy of state.combat.enemies) assert.ok(enemy.hp >= 1);
+        // Writing the attack anyway is refused.
+        const again = [...chat.slice(0, -1), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan' }) + tag('ATTACK', { attacker: 'Pup', target: 'Rowan' }))];
+        const replay = play(again);
+        assert.equal(replay.state.combat.attacks.length, 1);
+    }
+    assert.ok(seen.has('normal') && seen.size >= 3, [...seen].join(','));
+});
+
+test('when the only enemy swings wildly, the round moves on (no soft-lock)', () => {
+    let checked = 0;
+    for (let n = 0; n < 60 && checked < 3; n++) {
+        const chat = [start([{ name: `Moss${n}`, hp: 40 }])];
+        chat.push(user('confuse'), ai(tag('STATUS', { target: `Moss${n}`, status: 'CONFUSED', turns: 1 })));
+        const s = play(chat).state;
+        if (wildAttack(s, s.combat.enemies[0]).kind === 'normal') continue;
+        chat.push(user('skip'), ai(tag('SKIP', { actor: 'Rowan' })));
+        const { state } = play(chat);
+        assert.equal(state.combat.round, 2);
+        assert.equal(state.combat.phase, 'player');
+        checked++;
+    }
+    assert.ok(checked > 0);
+});
+
+// ---------- random encounter class ----------
+
+test('a BOSS fight that starts while an encounter is waiting is not the random encounter', () => {
+    const rules = resolveEncounterRules({ mode: 'custom', chance: 100, anywhere: true, cooldown: 0, themes: 'Duel', pickGender: false });
+    const boss = play([user('I attack the Dark King'), ai(tag('ENCOUNTER', { class: 'BOSS', enemies: ['Dark King'] }))], { encounters: rules }).state;
+    assert.equal(boss.combat.theme ?? null, null);
+    assert.ok(!boss.combat.random);
+    assert.equal(boss.encounter.pending, null);
+    const normal = play([user('walk'), ai(tag('ENCOUNTER', { class: 'NORMAL BATTLE', enemies: ['Slime'] }))], { encounters: rules }).state;
+    assert.equal(normal.combat.theme, 'Duel');
+    assert.equal(normal.combat.random, true);
+});
+
+// ---------- rule gate ----------
+
+const block = (phases, text) => `<!-- VOHAD rules: ${phases} -->\n${text}\n<!-- /VOHAD rules -->`;
+
+test('rule phases follow the fight', () => {
+    const story = play([ai('hi')]).state;
+    assert.deepEqual([...rulePhases(story)], ['story']);
+    const chat = [start(), ai(tag('JOIN', { name: 'Ari' }))];
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['combat', 'turn']);
+    assert.deepEqual([...rulePhases(play(chat).state, '[Rowan + Ari] TEAM ACT → Moss: hug')].sort(), ['attack', 'combat', 'turn']);
+    chat.push(user('a'), ai(tag('SKIP', { actor: 'Rowan' })));
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['attack', 'combat', 'turn']);
+    chat.push(user('b'), ai(tag('SKIP', { actor: 'Ari' })));
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['attack', 'combat']);
+    chat.push(user('c'), ai(tag('ATTACK', { attacker: 'Moss', target: 'Rowan' })));
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['combat', 'defense', 'turn']);
+    const climax = play([ai(tag('ENCOUNTER', { class: 'CLIMAX BATTLE', enemies: ['Rival'] }))]).state;
+    assert.ok(rulePhases(climax).has('climax'));
+    const won = play([start([{ name: 'Bug', hp: 1 }]), user('hit'), ai(tag('FIGHT', { actor: 'Rowan', target: 'Bug', verdict: 'hit' }))]).state;
+    assert.deepEqual([...rulePhases(won)].sort(), ['aftermath', 'story']);
+});
+
+test('gating keeps matching blocks, drops the rest and leaves unmarked text alone', () => {
+    const text = ['Always.', block('turn', 'Turn rules.'), block('defense, attack', 'Defense rules.'), 'Also always.'].join('\n');
+    assert.equal(gateText(text, new Set(['story'])), 'Always.\nAlso always.');
+    assert.equal(gateText(text, new Set(['combat', 'turn'])), 'Always.\nTurn rules.\nAlso always.');
+    assert.equal(gateText(text, null), 'Always.\nTurn rules.\nDefense rules.\nAlso always.');
+    // Unknown phase names (typos) never hide rules; a missing end marker leaves the text in, minus the marker.
+    assert.equal(gateText(block('turnn', 'Kept.'), new Set(['story'])), 'Kept.');
+    assert.equal(gateText('<!-- VOHAD rules: turn -->\nNo end marker.', new Set(['story'])), 'No end marker.');
+});
+
+test('gating whole messages drops emptied system messages, works on squashed ones', () => {
+    const messages = [
+        { role: 'system', content: 'Main.' },
+        { role: 'system', content: block('defense', 'Defense rules.') },
+        { role: 'system', content: `Tags.\n${block('turn', 'Turn rules.')}\n${block('climax', 'Climax.')}` },
+        { role: 'user', content: 'I attack!' },
+        { role: 'user', content: [{ type: 'text', text: block('turn', 'In parts.') }, { type: 'image_url' }] },
+    ];
+    const removed = gateMessages(messages, new Set(['combat', 'turn']));
+    assert.ok(removed > 0);
+    assert.deepEqual(messages.map((m) => m.role), ['system', 'system', 'user', 'user']);
+    assert.equal(messages[1].content, 'Tags.\nTurn rules.\n');
+    assert.equal(messages[3].content[0].text, 'In parts.');
+});
