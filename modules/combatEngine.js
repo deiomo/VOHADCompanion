@@ -5,7 +5,7 @@ import { getContext } from '../../../../extensions.js';
 import { replayChat, findMember } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { undoRange } from './engine/undo.js';
-import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, resolveEncounterRules } from './engine/encounters.js';
+import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 import { canFloat, defaultRect } from './hudWindow.js';
 
@@ -50,16 +50,106 @@ function isOn() {
     return Boolean(settings.enabled && settings.engine?.enabled);
 }
 
+/** True when a chat is open (per-chat choices need somewhere to be saved). */
+function hasChat() {
+    return Boolean(getContext().getCurrentChatId?.());
+}
+
+/**
+ * The encounter and NSFW settings the open chat uses: the extension's, with this chat's own
+ * choices (chat metadata `vohad`) on top. Also used by Check my setup.
+ */
+export function chatBattleSettings() {
+    const settings = engineSettings();
+    return chatEncounterSettings(settings.encounters, settings.nsfw, hasChat() ? getContext().chatMetadata?.vohad : null);
+}
+
+/** What the HUD's "This chat" panel and the wand-menu popup show. */
+function chatPanelInfo() {
+    const settings = engineSettings();
+    return {
+        choices: chatChoices(getContext().chatMetadata?.vohad),
+        defaults: { encounters: settings.encounters?.mode ?? ENCOUNTER_DEFAULTS.mode, nsfw: Boolean(settings.nsfw?.enabled) },
+        overridden: chatBattleSettings().overridden,
+        onChoice: setChatChoice,
+    };
+}
+
+/** Saves one of this chat's choices ("default" = use the extension settings) with the chat. */
+export function setChatChoice(key, value) {
+    const context = getContext();
+    if (!hasChat()) {
+        toastr.info('Open a chat first.', 'VOHAD');
+        return;
+    }
+    const meta = context.chatMetadata;
+    const next = chatChoices({ ...chatChoices(meta.vohad), [key]: value });
+    if (next.encounters === 'default' && next.nsfw === 'default') delete meta.vohad;
+    else meta.vohad = next;
+    if (typeof context.saveMetadataDebounced === 'function') context.saveMetadataDebounced();
+    else context.saveMetadata?.();
+    refreshEngine();
+    document.querySelectorAll('.vohad-chat-popup').forEach((popup) => syncChatPopup(popup));
+}
+
+function syncChatPopup(popup) {
+    const info = chatPanelInfo();
+    for (const select of popup.querySelectorAll('select[data-key]')) select.value = info.choices[select.dataset.key];
+    const encDefault = popup.querySelector('option[data-default="encounters"]');
+    if (encDefault) encDefault.textContent = `Use the settings (${info.defaults.encounters})`;
+    const nsfwDefault = popup.querySelector('option[data-default="nsfw"]');
+    if (nsfwDefault) nsfwDefault.textContent = `Use the settings (${info.defaults.nsfw ? 'on' : 'off'})`;
+}
+
+/** The wand menu's "This chat's battles": the same choices as the HUD, for chats without a HUD yet. */
+export async function openChatBattles() {
+    const context = getContext();
+    if (!hasChat()) {
+        toastr.info('Open a chat first.', 'VOHAD');
+        return;
+    }
+    const box = document.createElement('div');
+    box.className = 'vohad-chat-popup';
+    const field = (label, key, options) => {
+        const row = document.createElement('label');
+        row.className = 'vohad-chat-popup-row';
+        const text = document.createElement('span');
+        text.textContent = label;
+        const select = document.createElement('select');
+        select.className = 'text_pole';
+        select.dataset.key = key;
+        for (const [value, name] of options) {
+            const option = new Option(name, value);
+            if (value === 'default') option.dataset.default = key;
+            select.append(option);
+        }
+        select.addEventListener('change', () => setChatChoice(key, select.value));
+        row.append(text, select);
+        box.append(row);
+    };
+    const title = document.createElement('h3');
+    title.textContent = 'This chat\'s battles';
+    box.append(title);
+    field('Random encounters', 'encounters', [['default', ''], ['off', 'Off'], ['normal', 'Normal'], ['anywhere', 'Fight anywhere'], ['chaos', 'Chaos']]);
+    field('NSFW battles (18+)', 'nsfw', [['default', ''], ['on', 'On'], ['off', 'Off']]);
+    const hint = document.createElement('small');
+    hint.textContent = 'Saved with this chat only; other chats keep using the extension settings. Encounters already rolled stay as they were. Also on the battle HUD (the ⚙ button).';
+    box.append(hint);
+    syncChatPopup(box);
+    await context.callGenericPopup(box, context.POPUP_TYPE?.TEXT ?? 1, '', { okButton: 'Close' });
+}
+
 /** Replays the chat (optionally stopping early) into the engine state. */
 export function computeEngine(upTo) {
     const context = getContext();
     const settings = engineSettings();
+    const battles = chatBattleSettings();
     return replayChat(context.chat ?? [], {
         pcName: context.name1,
         baseMaxHp: Number(settings.baseMaxHp) || ENGINE_DEFAULTS.baseMaxHp,
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
-        encounters: resolveEncounterRules(settings.encounters, settings.nsfw),
+        encounters: resolveEncounterRules(battles.encounters, battles.nsfw),
         upTo,
         tagCache,
     });
@@ -150,6 +240,7 @@ function draw() {
         floating: settings.hudLayout === 'floating' && canFloat(),
         windowRect: settings.hudWindow,
         onLayout: (mode) => setHudLayout(mode),
+        chat: hasChat() ? chatPanelInfo() : null,
         onWindowChange: (rect) => {
             engineSettings().hudWindow = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
             saveSettingsDebounced();

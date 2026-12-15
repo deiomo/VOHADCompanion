@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { replayChat } from '../modules/engine/core.js';
 import { buildStatePrompt } from '../modules/engine/prompt.js';
-import { encounterLine, nsfwThemeList, parseWeightedList, pickWeighted, resolveEncounterRules, rollEncounter } from '../modules/engine/encounters.js';
+import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, encounterLine, nsfwThemeList, parseWeightedList, pickWeighted, resolveEncounterRules, rollEncounter } from '../modules/engine/encounters.js';
 import { NSFW_THEMES, VANILLA_THEME } from '../modules/engine/nsfwThemes.js';
 import { makeRng } from '../modules/engine/core.js';
 
@@ -175,4 +175,24 @@ test('a roll saved on the message wins over the current settings', () => {
     assert.equal(fresh.at, 1);
     assert.equal(fresh.stored, false);
     assert.equal(fresh.result.theme, 'Fresh');
+});
+
+test('per-chat choices win over the settings; unknown values mean "use the settings"', () => {
+    const settings = { ...ENCOUNTER_DEFAULTS, mode: 'normal', themes: 'Ghosts' };
+    const nsfw = { ...NSFW_DEFAULTS, enabled: false, female: 80 };
+    const same = chatEncounterSettings(settings, nsfw, null);
+    assert.equal(same.overridden, false);
+    assert.equal(same.encounters.mode, 'normal');
+
+    const chaos = chatEncounterSettings(settings, nsfw, { encounters: 'chaos', nsfw: 'on' });
+    assert.equal(chaos.overridden, true);
+    assert.equal(chaos.encounters.mode, 'chaos');
+    assert.equal(chaos.encounters.themes, 'Ghosts', 'everything else is kept');
+    assert.equal(chaos.nsfw.enabled, true);
+    assert.equal(chaos.nsfw.female, 80);
+    assert.equal(resolveEncounterRules(chaos.encounters, chaos.nsfw).chance, 50);
+
+    assert.equal(resolveEncounterRules(chatEncounterSettings(settings, nsfw, { encounters: 'off' }).encounters), null);
+    assert.deepEqual(chatChoices({ encounters: 'sometimes', nsfw: true }), { encounters: 'default', nsfw: 'default' });
+    assert.equal(settings.mode, 'normal', 'the settings themselves are not changed');
 });

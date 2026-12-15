@@ -132,8 +132,9 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
         }
         if (!activeEnemies(state).length) lines.push('No enemies remain.');
     }
-    if (state.lastEvents?.length) {
-        lines.push(`Last results: ${state.lastEvents.map((event) => event.text).join(' ')}`);
+    const results = (state.lastEvents ?? []).filter((event) => !event.playerOnly);
+    if (results.length) {
+        lines.push(`Last results: ${results.map((event) => event.text).join(' ')}`);
     }
     lines.push(`YOUR JOB THIS REPLY: ${jobText(state, playerMessage, encounter)}`);
     return lines.join('\n');

@@ -138,3 +138,29 @@ export function encounterLine(pending, zone = null) {
     else parts.push(' If it would break a major emotional scene or an active conversation, hold it: you will be asked again next reply.');
     return parts.join('');
 }
+
+/** Per-chat choices (saved in the chat's metadata) that win over the extension settings. */
+export const CHAT_ENCOUNTER_CHOICES = ['default', 'off', 'normal', 'anywhere', 'chaos'];
+export const CHAT_NSFW_CHOICES = ['default', 'on', 'off'];
+
+/** Cleans a chat's saved choices; anything unknown counts as "default" (use the settings). */
+export function chatChoices(saved) {
+    const pick = (value, list) => (list.includes(value) ? value : 'default');
+    return {
+        encounters: pick(saved?.encounters, CHAT_ENCOUNTER_CHOICES),
+        nsfw: pick(saved?.nsfw, CHAT_NSFW_CHOICES),
+    };
+}
+
+/**
+ * The encounter and NSFW settings this chat uses: the extension's, with the chat's choices on top.
+ * @returns {{encounters: object, nsfw: object, overridden: boolean}}
+ */
+export function chatEncounterSettings(encounters, nsfw, saved) {
+    const choice = chatChoices(saved);
+    return {
+        encounters: choice.encounters === 'default' ? { ...ENCOUNTER_DEFAULTS, ...(encounters ?? {}) } : { ...ENCOUNTER_DEFAULTS, ...(encounters ?? {}), mode: choice.encounters },
+        nsfw: choice.nsfw === 'default' ? { ...NSFW_DEFAULTS, ...(nsfw ?? {}) } : { ...NSFW_DEFAULTS, ...(nsfw ?? {}), enabled: choice.nsfw === 'on' },
+        overridden: choice.encounters !== 'default' || choice.nsfw !== 'default',
+    };
+}

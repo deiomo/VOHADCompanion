@@ -140,3 +140,51 @@ test('NSFW battles on: the DOL prompt must be on and encounters too', () => {
     assert.match(text, /DOL prompt is off/);
     assert.match(text, /random encounters, which are off/);
 });
+
+const fixesFor = (result, pattern) => result.find((r) => r.level === 'warn' && pattern.test(r.text))?.fixes ?? [];
+
+test('problems come with fixes: prompt toggles and setting changes', () => {
+    const tagsOff = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS, false)] });
+    assert.deepEqual(fixesFor(tagsOff, /prompt is off/), [{ label: 'Turn it on', prompts: { [ENGINE_TAGS.identifier]: true } }]);
+    const engineOff = checkSetup({ settings: settings({ engine: { enabled: false } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS)] });
+    assert.deepEqual(fixesFor(engineOff, /combat engine is off/), [{ label: 'Turn the engine on', setting: 'engine.enabled', value: true }]);
+
+    const sheets = checkSetup({
+        settings: settings({ world: { enabled: true, profile: '' } }),
+        mainApi: 'openai',
+        prompts: [on(ENGINE_TAGS), on(SCENE), on(ALIFE), on(EXTRA, false), on(COMPANION, false)],
+    });
+    assert.deepEqual(fixesFor(sheets, /still asked to write/)[0].prompts, { [SCENE.identifier]: false, [ALIFE.identifier]: false });
+    assert.deepEqual(fixesFor(sheets, /Turn on the preset's "World Trackers/)[0].prompts, { [COMPANION.identifier]: true });
+});
+
+test('a problem with two right answers offers both (and "Fix all" leaves it to you)', () => {
+    const trackers = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(SCENE, false), on(ALIFE, false), on(EXTRA, false), on(COMPANION)] });
+    const fixes = fixesFor(trackers, /world trackers are off/);
+    assert.equal(fixes.length, 2);
+    assert.deepEqual(fixes[0], { label: 'Turn world trackers on', setting: 'world.enabled', value: true });
+    assert.deepEqual(fixes[1].prompts, { [COMPANION.identifier]: false, [SCENE.identifier]: true, [ALIFE.identifier]: true, [EXTRA.identifier]: true });
+
+    const dol = checkSetup({ settings: settings({ engine: { enabled: true, noGameOver: true } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_NEW)] });
+    assert.deepEqual(fixesFor(dol, /NSFW Battles are off/).map((f) => f.label), ['Turn NSFW battles on', 'Turn the prompt off']);
+    // Problems you can only fix by hand have no button.
+    const api = checkSetup({ settings: settings(), mainApi: 'textgenerationwebui', prompts: [on(ENGINE_TAGS)] });
+    assert.deepEqual(fixesFor(api, /Chat Completion presets/), []);
+});
+
+test('this chat\'s own choices are checked, and fixed in the chat', () => {
+    const ready = settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'anywhere' }, nsfw: { enabled: true } } });
+    const prompts = [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_NEW)];
+    assert.deepEqual(warnings(checkSetup({ settings: ready, mainApi: 'openai', prompts })), []);
+
+    const nsfwOffHere = checkSetup({ settings: ready, mainApi: 'openai', prompts, chat: { nsfw: 'off' } });
+    assert.match(warnings(nsfwOffHere).join(), /NSFW Battles are off \(this chat's choice\)/);
+    assert.deepEqual(fixesFor(nsfwOffHere, /NSFW Battles are off/)[0], { label: 'Turn NSFW battles on for this chat', chat: 'nsfw', value: 'on' });
+
+    const encountersOffHere = checkSetup({ settings: ready, mainApi: 'openai', prompts, chat: { encounters: 'off' } });
+    assert.deepEqual(fixesFor(encountersOffHere, /random encounters, which are off/)[0], { label: 'Use the settings in this chat', chat: 'encounters', value: 'default' });
+
+    const off = settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'off' }, nsfw: { enabled: false } } });
+    const onHere = checkSetup({ settings: off, mainApi: 'openai', prompts, chat: { encounters: 'chaos', nsfw: 'on' } });
+    assert.deepEqual(warnings(onHere), [], 'the chat turns both on, so the DOL prompt is right');
+});

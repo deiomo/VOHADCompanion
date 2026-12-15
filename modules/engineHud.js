@@ -1,12 +1,12 @@
 // Draws the engine's battle HUD above the chat box and the result lines under messages.
 // Everything is built with DOM calls and textContent: names come from the AI.
 
-import { activeEnemies, currentActor, getLv, waitingMembers } from './engine/core.js';
+import { activeEnemies, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 import { placeHud } from './hudWindow.js';
 
 const HUD_ID = 'vohad-hud';
-const ui = { menu: null, turnKey: null, detailsOpen: false, focusKey: null, viaKeyboard: false };
+const ui = { menu: null, turnKey: null, detailsOpen: false, chatOpen: false, recapClosed: null, focusKey: null, viaKeyboard: false };
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -52,6 +52,95 @@ function optionButton(label, onClick, { className = '', ...options } = {}) {
     mark.append(el('span', 'vohad-opt-star', '*'), heart());
     node.append(mark, el('span', 'vohad-opt-label', label));
     return node;
+}
+
+/** A top-row label with a shorter form for phones (style.css shows one or the other). */
+function setLabel(node, long, short) {
+    node.textContent = '';
+    node.append(el('span', 'vohad-long', long), el('span', 'vohad-short', short));
+    node.setAttribute('aria-label', long);
+    return node;
+}
+
+const ENCOUNTER_LABELS = { off: 'Off', normal: 'Normal', anywhere: 'Anywhere', chaos: 'Chaos', custom: 'Custom' };
+
+/**
+ * This chat's own encounter and NSFW choices (saved in the chat), as pixel buttons.
+ * @param {{choices: {encounters: string, nsfw: string}, defaults: {encounters: string, nsfw: boolean}, onChoice: Function}} chat
+ */
+function renderChatPanel(chat) {
+    const box = el('div', 'vohad-chat-panel');
+    box.append(el('div', 'vohad-hud-label', 'THIS CHAT\'S BATTLES'));
+    const row = (label, key, options) => {
+        const line = el('div', 'vohad-chat-row');
+        line.append(el('span', 'vohad-chat-label', label));
+        const group = el('div', 'vohad-chat-choices');
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', label);
+        for (const [value, text] of options) {
+            const selected = chat.choices[key] === value;
+            const choice = button(text, `vohad-chip${selected ? ' is-selected' : ''}`, () => chat.onChoice(key, value));
+            choice.setAttribute('aria-pressed', String(selected));
+            choice.dataset.vohadKey = `chat:${key}:${value}`;
+            group.append(choice);
+        }
+        line.append(group);
+        box.append(line);
+    };
+    row('Random encounters', 'encounters', [
+        ['default', `Settings (${ENCOUNTER_LABELS[chat.defaults.encounters] ?? chat.defaults.encounters})`],
+        ['off', 'Off'], ['normal', 'Normal'], ['anywhere', 'Anywhere'], ['chaos', 'Chaos'],
+    ]);
+    row('NSFW battles', 'nsfw', [
+        ['default', `Settings (${chat.defaults.nsfw ? 'On' : 'Off'})`],
+        ['on', 'On'], ['off', 'Off'],
+    ]);
+    box.append(el('div', 'vohad-hint', 'Saved with this chat only. Encounters already rolled stay as they were. NSFW battles also need the preset\'s Horny Enemies prompt on.'));
+    return box;
+}
+
+const OUTCOME_LABELS = { victory: 'VICTORY', truce: 'TRUCE', escape: 'ESCAPED', defeat: 'DEFEATED' };
+
+/** The after-battle recap: shown until the next reply, or until you close it. */
+function renderRecap(state, keyboard) {
+    const after = state.aftermath;
+    const recap = after.recap;
+    const box = el('div', `vohad-recap is-${recap.outcome}`);
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-label', `Battle recap: ${recapLine(recap)}`);
+    const head = el('div', 'vohad-battle-head');
+    head.append(el('span', 'vohad-recap-outcome', OUTCOME_LABELS[recap.outcome] ?? recap.outcome.toUpperCase()));
+    head.append(el('span', 'vohad-round', `${recap.cls} · ${recap.rounds} ${recap.rounds === 1 ? 'ROUND' : 'ROUNDS'}`));
+    box.append(head);
+    const loot = [];
+    if (after.gold) loot.push(`+${after.gold} ${state.currency}`);
+    if (after.drop) loot.push('Something dropped!');
+    if (loot.length) box.append(el('div', 'vohad-recap-loot', loot.join(' · ')));
+    const grid = el('div', 'vohad-recap-grid');
+    for (const [label, value] of [['DEALT', recap.dealt], ['TAKEN', recap.taken], ['HEALED', recap.healed], ['ITEMS', recap.items], ['DOWNED', recap.downs]]) {
+        const cell = el('div', 'vohad-recap-cell');
+        cell.append(el('span', 'vohad-recap-num', String(value)), el('span', 'vohad-recap-label', label));
+        grid.append(cell);
+    }
+    box.append(grid);
+    for (const [label, names] of [['SPARED', recap.spared], ['DEFEATED', recap.defeated], ['KILLED', recap.killed]]) {
+        if (!names.length) continue;
+        const line = el('div', 'vohad-recap-foes');
+        line.append(el('span', 'vohad-recap-label', label), el('span', '', ` ${names.join(', ')}`));
+        box.append(line);
+    }
+    const close = button('OK', 'vohad-hud-toggle vohad-recap-close', () => {
+        ui.recapClosed = recapKey(after);
+        refreshHud();
+    }, { title: 'Close the recap (it is also under the reply)' });
+    close.dataset.vohadKey = 'recap-ok';
+    if (keyboard) close.title += ' · Esc';
+    box.append(close);
+    return box;
+}
+
+function recapKey(after) {
+    return `${after.at ?? ''}|${recapLine(after.recap)}`;
 }
 
 function bar(value, max, className) {
@@ -278,8 +367,8 @@ function markKeys(battle, keyboard) {
 }
 
 /** Rebuilds the HUD from the latest state. */
-export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false, floating = false, canFloat = false, windowRect = null, onLayout = null, onWindowChange = null }) {
-    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard, floating, canFloat, windowRect, onLayout, onWindowChange };
+export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false, floating = false, canFloat = false, windowRect = null, onLayout = null, onWindowChange = null, chat = null }) {
+    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard, floating, canFloat, windowRect, onLayout, onWindowChange, chat };
     let hud = document.getElementById(HUD_ID);
     const restoreKey = ui.focusKey ?? focusedKey(hud);
     ui.focusKey = null;
@@ -302,11 +391,26 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
     const toggle = button(collapsed ? 'Show' : 'Hide', 'vohad-hud-toggle', onToggle);
     toggle.setAttribute('aria-expanded', String(!collapsed));
     toggle.dataset.vohadKey = 'hide';
-    const details = button(ui.detailsOpen ? 'Close party & items' : 'Party & items', 'vohad-hud-toggle', () => {
+    const details = button('', 'vohad-hud-toggle', () => {
         ui.detailsOpen = !ui.detailsOpen;
         refreshHud();
     });
+    setLabel(details, ui.detailsOpen ? 'Close party & items' : 'Party & items', ui.detailsOpen ? 'Close' : 'Party');
+    details.setAttribute('aria-expanded', String(ui.detailsOpen));
     details.dataset.vohadKey = 'details';
+    let chatButton = null;
+    // Outside battle only: encounters are rolled between fights (and there's Undo in a fight).
+    const showChat = Boolean(chat) && !state.combat && !state.gameOver;
+    if (showChat) {
+        chatButton = button('', `vohad-hud-toggle vohad-hud-chat${chat.overridden ? ' is-set' : ''}`, () => {
+            ui.chatOpen = !ui.chatOpen;
+            refreshHud();
+        }, { title: chat.overridden ? 'This chat\'s battles (this chat has its own encounter or NSFW choices)' : 'This chat\'s battles: encounter and NSFW choices for this chat only' });
+        chatButton.textContent = chat.overridden ? '⚙*' : '⚙';
+        chatButton.setAttribute('aria-label', chat.overridden ? 'This chat\'s battles (changed for this chat)' : 'This chat\'s battles');
+        chatButton.setAttribute('aria-expanded', String(ui.chatOpen));
+        chatButton.dataset.vohadKey = 'chat';
+    }
     let layout = null;
     if (onLayout && canFloat) {
         layout = button(floating ? 'Dock' : 'Float', 'vohad-hud-toggle vohad-hud-layout', () => onLayout(floating ? 'docked' : 'floating'), {
@@ -315,14 +419,15 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         layout.dataset.vohadKey = 'layout';
     }
     if (onUndo && (state.combat || state.gameOver)) {
-        const undo = button('↶ Undo', 'vohad-hud-toggle vohad-hud-undo', onUndo, {
+        const undo = button('', 'vohad-hud-toggle vohad-hud-undo', onUndo, {
             disabled: writing,
             title: writing ? 'Wait for the reply to finish' : 'Delete the last reply and your command, to redo the turn',
         });
+        setLabel(undo, '↶ Undo', '↶');
         undo.dataset.vohadKey = 'undo';
         top.append(undo);
     }
-    top.append(details, ...(layout ? [layout] : []), toggle);
+    top.append(details, ...(chatButton ? [chatButton] : []), ...(layout ? [layout] : []), toggle);
     if (floating) top.title = 'Drag to move · double-click to reset';
     hud.append(top);
     hud.classList.toggle('is-keyboard', Boolean(keyboard));
@@ -332,6 +437,7 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
     };
     if (collapsed) return finish();
     if (ui.detailsOpen) hud.append(renderDetails(state));
+    if (showChat && ui.chatOpen) hud.append(renderChatPanel(chat));
 
     if (state.gameOver) {
         hud.append(el('div', 'vohad-gameover', 'GAME OVER'));
@@ -339,7 +445,12 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         return finish();
     }
     const combat = state.combat;
-    if (!combat) return finish();
+    if (!combat) {
+        ui.menu = null;
+        ui.turnKey = null;
+        if (state.aftermath?.recap && ui.recapClosed !== recapKey(state.aftermath)) hud.append(renderRecap(state, keyboard));
+        return finish();
+    }
 
     const battle = el('div', 'vohad-battle');
     const header = el('div', 'vohad-battle-head');
@@ -412,6 +523,20 @@ function focusGroup(hud, active) {
 export function handleHudKey(event, { writing = false } = {}) {
     const hud = document.getElementById(HUD_ID);
     const battle = hud?.querySelector('.vohad-battle');
+    if (event.key === 'Escape' && hud && hud.contains(document.activeElement) && !(battle && ui.menu)) {
+        const close = hud.querySelector('.vohad-recap-close');
+        if (ui.chatOpen || close) {
+            event.preventDefault();
+            if (ui.chatOpen) {
+                ui.chatOpen = false;
+                ui.focusKey = 'chat';
+                refreshHud();
+            } else {
+                close.click();
+            }
+            return true;
+        }
+    }
     if (!battle || !lastArgs?.keyboard || lastArgs.collapsed) return false;
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return false;
     if (document.querySelector('dialog[open], .popup[open]')) return false;
