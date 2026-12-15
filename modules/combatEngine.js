@@ -5,7 +5,7 @@ import { getContext } from '../../../../extensions.js';
 import { replayChat, findMember } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { undoRange } from './engine/undo.js';
-import { ENCOUNTER_DEFAULTS, resolveEncounterRules } from './engine/encounters.js';
+import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 import { canFloat, defaultRect } from './hudWindow.js';
 
@@ -26,6 +26,7 @@ export const ENGINE_DEFAULTS = {
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
     encounters: { ...ENCOUNTER_DEFAULTS },
+    nsfw: { ...NSFW_DEFAULTS, off: [] },
     // 'docked' above the chat box, or 'floating' as a window (desktop only).
     hudLayout: 'docked',
     hudWindow: { x: null, y: null, w: null, h: null },
@@ -58,7 +59,7 @@ export function computeEngine(upTo) {
         baseMaxHp: Number(settings.baseMaxHp) || ENGINE_DEFAULTS.baseMaxHp,
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
-        encounters: resolveEncounterRules(settings.encounters),
+        encounters: resolveEncounterRules(settings.encounters, settings.nsfw),
         upTo,
         tagCache,
     });
@@ -83,9 +84,25 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     const upTo = dropLast ? chat.length - 2 : chat.length - 1;
     const { state } = computeEngine(dropLast ? upTo : undefined);
     const answering = chat[upTo];
+    saveRoll(state, answering, upTo);
     // Writing as you (impersonate) or quietly is no time to spring an encounter.
     const encounter = type === 'impersonate' || type === 'quiet' ? null : { zone: safeZone(upTo) };
     setPrompt(buildStatePrompt(state, { playerMessage: answering?.is_user ? answering.mes : '', encounter }));
+}
+
+let saveTimer = null;
+
+/**
+ * Saves the encounter roll on the message the AI is answering, the first time it's used.
+ * Later changes to the theme list, the gender mix or the mode then leave this fight alone.
+ */
+function saveRoll(state, message, index) {
+    const roll = state.encounter?.lastRoll;
+    if (!roll || roll.stored || roll.at !== index || !message?.is_user || message.extra?.vohad_encounter) return;
+    message.extra ??= {};
+    message.extra.vohad_encounter = roll.result;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[VOHAD Companion] Could not save the encounter roll.', error)), 500);
 }
 
 /** Safe/Dangerous from World Trackers, when they run; null when unknown. */

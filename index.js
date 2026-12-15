@@ -6,6 +6,7 @@ import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
+import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
@@ -411,6 +412,74 @@ function bindSettingsUI() {
     bindInput('#vohad_enc_cooldown', () => enc().cooldown, (v) => { enc().cooldown = intIn(v, 0, 50, ENGINE_DEFAULTS.encounters.cooldown); }, evaluateState);
     bindCheckbox('#vohad_enc_gender', () => enc().pickGender, (v) => { enc().pickGender = v; }, evaluateState);
     bindInput('#vohad_enc_themes', () => enc().themes, (v) => { enc().themes = v; }, evaluateState);
+
+    // NSFW battles (stored under the engine's settings)
+    const nsfw = () => settings.engine.nsfw;
+    const showNsfw = () => {
+        const on = Boolean(nsfw().enabled);
+        document.querySelector('.vohad-nsfw-body')?.classList.toggle('vohad-dim', !on);
+        document.querySelector('.vohad-enc-general')?.classList.toggle('displayNone', on);
+        document.querySelector('.vohad-enc-nsfw-note')?.classList.toggle('displayNone', !on);
+    };
+    bindCheckbox('#vohad_nsfw_enabled', () => nsfw().enabled, (v) => { nsfw().enabled = v; }, () => { showNsfw(); evaluateState(); });
+    const femaleEl = document.getElementById('vohad_nsfw_female');
+    const femaleLabel = document.getElementById('vohad_nsfw_female_val');
+    const showFemale = () => {
+        const female = Number(nsfw().female ?? 50);
+        if (femaleLabel) femaleLabel.textContent = `${female}% female · ${100 - female}% male`;
+    };
+    if (femaleEl) {
+        femaleEl.value = String(nsfw().female ?? 50);
+        femaleEl.addEventListener('input', () => {
+            nsfw().female = intIn(femaleEl.value, 0, 100, 50);
+            showFemale();
+            saveSettingsDebounced();
+            evaluateState();
+        });
+    }
+    showFemale();
+    const list = document.getElementById('vohad_nsfw_list');
+    const count = document.getElementById('vohad_nsfw_count');
+    const showCount = () => {
+        const off = new Set(nsfw().off ?? []);
+        if (count) count.textContent = `${NSFW_THEMES.filter((t) => !off.has(t.text)).length} of ${NSFW_THEMES.length} on`;
+    };
+    const setOff = (off) => {
+        nsfw().off = [...off];
+        saveSettingsDebounced();
+        showCount();
+        evaluateState();
+    };
+    if (list) {
+        const off = new Set(nsfw().off ?? []);
+        list.replaceChildren(...NSFW_THEMES.map((theme) => {
+            const label = document.createElement('label');
+            label.className = 'checkbox_label vohad-nsfw-theme';
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = !off.has(theme.text);
+            box.dataset.theme = theme.text;
+            box.addEventListener('change', () => {
+                const current = new Set(nsfw().off ?? []);
+                if (box.checked) current.delete(theme.text);
+                else current.add(theme.text);
+                setOff(current);
+            });
+            const text = document.createElement('span');
+            text.textContent = theme.text === VANILLA_THEME ? `Vanilla (no set theme) ×${theme.weight}` : theme.text;
+            label.append(box, text);
+            return label;
+        }));
+    }
+    const tickAll = (on) => {
+        list?.querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = on; });
+        setOff(on ? [] : NSFW_THEMES.map((t) => t.text));
+    };
+    document.getElementById('vohad_nsfw_all')?.addEventListener('click', () => tickAll(true));
+    document.getElementById('vohad_nsfw_none')?.addEventListener('click', () => tickAll(false));
+    showCount();
+    bindInput('#vohad_nsfw_mine', () => nsfw().mine, (v) => { nsfw().mine = v; }, evaluateState);
+    showNsfw();
 
     // World trackers
     const clampInt = (value, min, max, fallback) => {

@@ -115,16 +115,28 @@ test('encounters: old dice prompts roll twice; the new rule must be on', () => {
     assert.deepEqual(warnings(off), []);
 });
 
-test('DOL mode: needs no-game-over, and the old prompt rerolls its theme', () => {
+test('DOL mode: needs no-game-over, NSFW battles, and not the old rerolling prompt', () => {
     const old = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_OLD)] });
     const text = warnings(old).join('\n');
     assert.match(text, /No game over on party wipe/);
+    assert.match(text, /NSFW Battles are off/);
     assert.match(text, /changes mid-fight/);
     const ready = checkSetup({
-        settings: settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'anywhere', themes: 'Vanilla x5', pickGender: true } } }),
+        settings: settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'anywhere' }, nsfw: { enabled: true } } }),
         mainApi: 'openai',
         prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_NEW)],
     });
     assert.deepEqual(warnings(ready), []);
-    assert.ok(!ready.some((r) => r.level === 'info' && /DOL/.test(r.text)));
+    assert.ok(ready.some((r) => /NSFW battles: themes/.test(r.text)));
+});
+
+test('NSFW battles on: the DOL prompt must be on and encounters too', () => {
+    const promptOff = checkSetup({
+        settings: settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'off' }, nsfw: { enabled: true } } }),
+        mainApi: 'openai',
+        prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_NEW, false)],
+    });
+    const text = warnings(promptOff).join('\n');
+    assert.match(text, /DOL prompt is off/);
+    assert.match(text, /random encounters, which are off/);
 });

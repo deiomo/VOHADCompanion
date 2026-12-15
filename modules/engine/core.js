@@ -1009,12 +1009,21 @@ export function applyMessage(state, message, index, tags = null) {
 function encounterOnUser(state, message, index, rules) {
     const enc = state.encounter;
     if (enc.pending || enc.calm < rules.cooldown) return;
-    // Tied to the message (not the reply), so swipes don't reroll; resending does.
-    const rng = makeRng(hashString(`encounter|${index}|${message.send_date ?? message.mes ?? ''}`));
-    const result = rollEncounter(rules, rng);
+    // A roll saved on the message when the AI was told about it wins, so changing the theme
+    // list or the settings later can't change a fight already under way.
+    const stored = message.extra?.vohad_encounter;
+    // Otherwise tied to the message (not the reply), so swipes don't reroll; resending does.
+    const result = stored && typeof stored === 'object'
+        ? stored
+        : rollEncounter(rules, makeRng(hashString(`encounter|${index}|${message.send_date ?? message.mes ?? ''}`)));
+    // What was rolled for this message, hit or miss, so it can be saved on it (see combatEngine.js).
+    enc.lastRoll = { at: index, stored: Boolean(stored), result: { ...result, anywhere: stored?.anywhere ?? rules.anywhere, interrupt: stored?.interrupt ?? rules.interrupt } };
     if (!result.hit) return;
     const { roll, foes, gender, theme } = result;
-    enc.pending = { at: index, roll, foes, gender, theme, anywhere: rules.anywhere, interrupt: rules.interrupt, waited: 0 };
+    enc.pending = {
+        at: index, roll, foes, gender: gender ?? null, theme: theme ?? null,
+        anywhere: stored?.anywhere ?? rules.anywhere, interrupt: stored?.interrupt ?? rules.interrupt, waited: 0,
+    };
 }
 
 /** After any message: a fight that starts takes the rolled encounter's theme; rests count up. */
