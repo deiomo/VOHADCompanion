@@ -172,6 +172,20 @@
                     <span>Keyboard controls in battle (1–9 pick, arrows move, Esc closes a menu)</span>
                 </label>
                 <div class="vohad-field-row">
+                    <label for="vohad_engine_layout">Battle HUD position</label>
+                    <select id="vohad_engine_layout" class="text_pole">
+                        <option value="docked">Above the chat box</option>
+                        <option value="floating">Floating window (desktop: drag by its top bar, resize from the corner)</option>
+                    </select>
+                </div>
+                <div class="vohad-check-row">
+                    <button id="vohad_engine_layout_reset" type="button" class="menu_button">
+                        <i class="fa-solid fa-arrows-to-dot" aria-hidden="true"></i>
+                        <span>Reset window position</span>
+                    </button>
+                    <span class="vohad-sublabel">Phones always keep the HUD above the chat box.</span>
+                </div>
+                <div class="vohad-field-row">
                     <label for="vohad_engine_shrink">Shrink the battle HUD while the AI writes</label>
                     <select id="vohad_engine_shrink" class="text_pole">
                         <option value="phone">On phones only</option>

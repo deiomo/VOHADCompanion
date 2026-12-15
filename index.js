@@ -4,7 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
@@ -367,6 +367,12 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
     bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
     bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
+    const layoutSelect = document.getElementById('vohad_engine_layout');
+    if (layoutSelect) {
+        layoutSelect.value = settings.engine.hudLayout === 'floating' ? 'floating' : 'docked';
+        layoutSelect.addEventListener('change', () => setHudLayout(layoutSelect.value));
+    }
+    document.getElementById('vohad_engine_layout_reset')?.addEventListener('click', () => resetHudWindow());
     const shrinkSelect = document.getElementById('vohad_engine_shrink');
     if (shrinkSelect) {
         shrinkSelect.value = SHRINK_MODES.includes(settings.engine.shrinkWhileWriting) ? settings.engine.shrinkWhileWriting : ENGINE_DEFAULTS.shrinkWhileWriting;

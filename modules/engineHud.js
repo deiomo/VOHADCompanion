@@ -3,6 +3,7 @@
 
 import { activeEnemies, currentActor, getLv, waitingMembers } from './engine/core.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
+import { placeHud } from './hudWindow.js';
 
 const HUD_ID = 'vohad-hud';
 const ui = { menu: null, turnKey: null, detailsOpen: false, focusKey: null, viaKeyboard: false };
@@ -277,8 +278,8 @@ function markKeys(battle, keyboard) {
 }
 
 /** Rebuilds the HUD from the latest state. */
-export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false }) {
-    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard };
+export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false, floating = false, canFloat = false, windowRect = null, onLayout = null, onWindowChange = null }) {
+    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard, floating, canFloat, windowRect, onLayout, onWindowChange };
     let hud = document.getElementById(HUD_ID);
     const restoreKey = ui.focusKey ?? focusedKey(hud);
     ui.focusKey = null;
@@ -293,6 +294,7 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         hud.setAttribute('aria-label', 'VOHAD battle HUD');
         host.prepend(hud);
     }
+    placeHud(hud, { floating, host, rect: windowRect, onChange: onWindowChange });
     hud.replaceChildren();
 
     const top = el('div', 'vohad-hud-top');
@@ -305,6 +307,13 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         refreshHud();
     });
     details.dataset.vohadKey = 'details';
+    let layout = null;
+    if (onLayout && canFloat) {
+        layout = button(floating ? 'Dock' : 'Float', 'vohad-hud-toggle vohad-hud-layout', () => onLayout(floating ? 'docked' : 'floating'), {
+            title: floating ? 'Put the HUD back above the chat box' : 'Make the HUD a window you can drag (by this bar) and resize (from its corner)',
+        });
+        layout.dataset.vohadKey = 'layout';
+    }
     if (onUndo && (state.combat || state.gameOver)) {
         const undo = button('↶ Undo', 'vohad-hud-toggle vohad-hud-undo', onUndo, {
             disabled: writing,
@@ -313,7 +322,8 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         undo.dataset.vohadKey = 'undo';
         top.append(undo);
     }
-    top.append(details, toggle);
+    top.append(details, ...(layout ? [layout] : []), toggle);
+    if (floating) top.title = 'Drag to move · double-click to reset';
     hud.append(top);
     hud.classList.toggle('is-keyboard', Boolean(keyboard));
     const finish = () => {

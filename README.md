@@ -42,6 +42,11 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - Before every reply the AI receives a short engine block with the true state and exactly what to do this reply. It ends its reply with small hidden tags (`<!-- VOHD_ACT {...} -->`), and the engine rolls the dice and applies the results.
 - The results appear under each AI message (damage, MERCY gains, items, LV ups, rewards). Engine notes in italics point out tags the engine had to ignore.
 - **↶ Undo** in the HUD's top row takes back the last turn: it deletes the last reply and the command before it (after you confirm), puts your command back in the chat box, and the battle returns to that point. It is greyed out while the AI is writing.
+- **Floating HUD (desktop):** press **Float** in the HUD's top row (or set **Battle HUD position** in the engine settings) to make it a window:
+  - Drag it by its top bar and resize it from the corner grip. On a wide screen it starts beside the chat column, so the chat keeps its full height.
+  - It remembers its spot. Double-click the bar, or use **Reset window position**, to put it back.
+  - **Dock** returns it above the chat box.
+  - Phones and small windows always keep it docked.
 - While the AI writes, the HUD shrinks to its top row so the reply has room. By default this happens on phones only. **Shrink the battle HUD while the AI writes** in the engine settings can make it always or never shrink.
 - **Keyboard (desktop):** `1`–`9` pick a command, or a choice once a menu is open. The numbers show on the buttons when you have a mouse. Arrow keys move between buttons and `Esc` closes a menu. The number keys also work from the empty chat box, but not in the defense phase, where you're meant to type. Once you've started typing, digits type normally. Turn this off with **Keyboard controls in battle**.
 - Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.

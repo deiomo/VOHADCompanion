@@ -7,6 +7,7 @@ import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { undoRange } from './engine/undo.js';
 import { ENCOUNTER_DEFAULTS, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
+import { canFloat, defaultRect } from './hudWindow.js';
 
 const PROMPT_KEY = 'vohad_engine_state';
 const tagCache = new WeakMap();
@@ -25,6 +26,9 @@ export const ENGINE_DEFAULTS = {
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
     encounters: { ...ENCOUNTER_DEFAULTS },
+    // 'docked' above the chat box, or 'floating' as a window (desktop only).
+    hudLayout: 'docked',
+    hudWindow: { x: null, y: null, w: null, h: null },
 };
 
 export const SHRINK_MODES = ['phone', 'always', 'never'];
@@ -125,6 +129,14 @@ function draw() {
         writing,
         keyboard: settings.keyboard !== false,
         onUndo: undoLastTurn,
+        canFloat: canFloat(),
+        floating: settings.hudLayout === 'floating' && canFloat(),
+        windowRect: settings.hudWindow,
+        onLayout: (mode) => setHudLayout(mode),
+        onWindowChange: (rect) => {
+            engineSettings().hudWindow = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+            saveSettingsDebounced();
+        },
         onToggle: () => {
             // Read the settings again: SillyTavern may have replaced the object since this draw.
             const current = engineSettings();
@@ -163,6 +175,28 @@ async function addFix(fix) {
     message.extra.vohad_fixes = [...(message.extra.vohad_fixes ?? []), fix];
     await context.saveChat();
     refreshEngine();
+}
+
+/** Docks or floats the HUD (the HUD's Float/Dock button and the settings). */
+export function setHudLayout(mode) {
+    engineSettings().hudLayout = mode === 'floating' ? 'floating' : 'docked';
+    saveSettingsDebounced();
+    const select = document.getElementById('vohad_engine_layout');
+    if (select) select.value = engineSettings().hudLayout;
+    if (isOn() && latest) draw();
+}
+
+/** Moves a floating HUD back to its default spot. */
+export function resetHudWindow() {
+    const rect = defaultRect();
+    engineSettings().hudWindow = { x: null, y: null, w: null, h: null };
+    saveSettingsDebounced();
+    const hud = document.querySelector('#vohad-hud.is-floating');
+    if (hud) {
+        hud.classList.remove('is-floating');
+        if (isOn() && latest) draw();
+    }
+    return rect;
 }
 
 /** body.vohad-writing shrinks the HUD while a reply is written (style.css picks phones or all). */
@@ -347,6 +381,10 @@ export function initEngine(getSettings, { onCheck, zone } = {}) {
     if (zone) getZone = zone;
     globalThis.vohadEngineInterceptor = engineInterceptor;
     bindWritingEvents();
+    // Crossing into or out of the phone layout docks or floats the HUD again.
+    window.matchMedia?.('(min-width: 701px) and (min-height: 561px)').addEventListener?.('change', () => {
+        if (isOn() && latest) draw();
+    });
     // Capture phase: SillyTavern's own arrow keys (swipes) must not see keys the HUD used.
     window.addEventListener('keydown', (event) => {
         if (isOn() && handleHudKey(event, { writing: isGenerating() })) event.stopPropagation();
