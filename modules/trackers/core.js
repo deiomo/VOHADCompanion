@@ -349,8 +349,17 @@ export function makeStored(message, update) {
  * @param {Array} chat
  * @param {{upTo?: number, readSheets?: boolean, skipStoredAt?: number, sheetCache?: WeakMap}} options
  */
-export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null } = {}) {
+/** The trackers as they stand, to carry into a new chat (see replayWorld's `start`). */
+export function snapshotWorld(world) {
+    if (!world) return null;
+    const strip = (list) => (list ?? []).map(({ updatedAt: _at, ...entry }) => entry);
+    return { scene: world.scene ? { ...world.scene } : null, alife: world.alife ? { ...world.alife } : null, npcs: strip(world.npcs), locations: strip(world.locations), news: strip(world.news) };
+}
+
+export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null, start = null } = {}) {
     const world = createWorld();
+    // A carried snapshot (chat metadata): cleaned like any update, and older than every message.
+    if (start) applyUpdate(world, normalizeUpdate(start), -1);
     let lastTracked = -1;
     let repliesSince = 0;
     const last = Math.min(upTo, (chat?.length ?? 0) - 1);

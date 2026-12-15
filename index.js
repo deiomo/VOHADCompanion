@@ -6,6 +6,8 @@ import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
+import { continueInNewChat } from './modules/carryOver.js';
+import { showDebugInfo } from './modules/debugInfo.js';
 import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
 import { isSystemMessage } from './modules/engine/text.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
@@ -211,6 +213,28 @@ function addStopBattleButton() {
     `;
     chat.addEventListener('click', () => openChatBattles().catch((error) => console.error('[VOHAD Companion]', error)));
     menu.appendChild(chat);
+
+    const carry = document.createElement('button');
+    carry.id = 'vohad-continue-chat';
+    carry.type = 'button';
+    carry.className = 'flex-container flexGap5';
+    carry.innerHTML = `
+        <i class="fa-solid fa-forward fa-fw" aria-hidden="true"></i>
+        <span>VOHAD: Continue in a New Chat</span>
+    `;
+    carry.addEventListener('click', () => continueInNewChat().catch((error) => console.error('[VOHAD Companion]', error)));
+    menu.appendChild(carry);
+
+    const debug = document.createElement('button');
+    debug.id = 'vohad-debug-info';
+    debug.type = 'button';
+    debug.className = 'flex-container flexGap5';
+    debug.innerHTML = `
+        <i class="fa-solid fa-bug fa-fw" aria-hidden="true"></i>
+        <span>VOHAD: Copy Debug Info</span>
+    `;
+    debug.addEventListener('click', () => showDebugInfo(getSettings).catch((error) => console.error('[VOHAD Companion]', error)));
+    menu.appendChild(debug);
 }
 
 function bindProfileDropdowns(settings) {
@@ -303,6 +327,7 @@ function bindSettingsUI() {
     // Master toggle
     bindCheckbox('#vohad_enabled', () => settings.enabled, (v) => { settings.enabled = v; }, evaluateState);
     document.getElementById('vohad_check')?.addEventListener('click', () => showSetupCheck(getSettings));
+    document.getElementById('vohad_debug')?.addEventListener('click', () => showDebugInfo(getSettings).catch((error) => console.error('[VOHAD Companion]', error)));
 
     // Model Switcher
     bindCheckbox('#vohad_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
@@ -380,6 +405,7 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
     bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
     bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
+    bindCheckbox('#vohad_engine_choices', () => settings.engine.storyChoices !== false, (v) => { settings.engine.storyChoices = v; }, redrawEngine);
     bindCheckbox('#vohad_engine_trim_rules', () => settings.engine.trimRules !== false, (v) => { settings.engine.trimRules = v; }, () => {});
     const layoutSelect = document.getElementById('vohad_engine_layout');
     if (layoutSelect) {
@@ -514,7 +540,7 @@ function bindSettingsUI() {
 
 async function init() {
     getSettings();
-    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone });
+    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone, continueChat: continueInNewChat, debug: () => showDebugInfo(getSettings) });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
     globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();

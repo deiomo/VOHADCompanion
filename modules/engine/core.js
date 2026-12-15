@@ -133,6 +133,80 @@ export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, c
     };
 }
 
+// ---------- carrying a campaign into a new chat ----------
+
+/**
+ * What carries into a new chat: the party (HP, max HP and LV bonus), items, gold, kills and
+ * currency. Only between fights; null during one or after a game over.
+ */
+export function snapshotState(state) {
+    if (!state || state.combat || state.gameOver) return null;
+    return {
+        v: 1,
+        kills: state.kills,
+        gold: state.gold,
+        currency: state.currency,
+        hopesUsed: Boolean(state.hopesUsed),
+        party: state.party.map((member) => ({ name: member.name, hp: member.hp, maxHp: member.maxHp, lvBonus: member.lvBonus ?? 0, pc: Boolean(member.pc) })),
+        inventory: state.inventory.map((item) => ({ ...item })),
+    };
+}
+
+/**
+ * Starts a chat from a carried snapshot (chat metadata, so it is cleaned like anything else
+ * read from a file). The PC keeps this chat's name; the rest comes from the snapshot.
+ */
+function applyCarry(state, carry) {
+    if (!carry || typeof carry !== 'object' || Array.isArray(carry)) return;
+    const int = (value, lo, hi, fallback) => {
+        const n = toInt(value);
+        return n === null ? fallback : clamp(n, lo, hi);
+    };
+    state.kills = int(carry.kills, 0, 99999, 0);
+    state.gold = int(carry.gold, 0, 99999999, 0);
+    state.currency = cleanText(carry.currency, 20) || state.currency;
+    state.hopesUsed = carry.hopesUsed === true;
+    const people = Array.isArray(carry.party) ? carry.party.filter((m) => m && typeof m === 'object') : [];
+    const sizeUp = (member, from) => {
+        member.maxHp = int(from.maxHp, 1, 9999, member.maxHp);
+        member.lvBonus = int(from.lvBonus, 0, member.maxHp - 1, 0);
+        // Between fights nobody is down: a carried 0 HP comes back as 1.
+        member.hp = int(from.hp, 1, member.maxHp, member.maxHp);
+    };
+    const pc = people.find((m) => m.pc === true) ?? people[0];
+    if (pc) sizeUp(state.party[0], pc);
+    for (const raw of people) {
+        if (raw === pc || state.party.length > R.MAX_COMPANIONS) continue;
+        const name = cleanText(raw.name, 40);
+        if (!name || PC_ALIASES.has(name.toLowerCase()) || state.party.some((m) => norm(m.name) === norm(name))) continue;
+        const member = makeMember(name, 1);
+        sizeUp(member, raw);
+        state.party.push(member);
+    }
+    const items = Array.isArray(carry.inventory) ? carry.inventory : [];
+    for (const raw of items.slice(0, 100)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const name = cleanText(raw.name, 40);
+        const qty = int(raw.qty, 0, 99, 0);
+        if (!name || !qty) continue;
+        const same = state.inventory.find((item) => norm(item.name) === norm(name));
+        if (same) {
+            same.qty = Math.min(99, same.qty + qty);
+            continue;
+        }
+        const status = cleanText(raw.status, 20).toUpperCase();
+        const heal = int(raw.heal, 0, 999, 0);
+        state.inventory.push({
+            name, qty, heal,
+            cure: raw.cure === true,
+            status: R.PARTY_BUFFS.includes(status) ? status : null,
+            consumable: typeof raw.consumable === 'boolean' ? raw.consumable : Boolean(heal || raw.cure === true || status),
+        });
+    }
+    state.usesEngine = true;
+    state.carried = true;
+}
+
 export function getLv(state) {
     return R.lvForKills(state.kills);
 }
@@ -220,8 +294,13 @@ function useUp(entity, status) {
 
 // ---------- events ----------
 
-function say(events, kind, text) {
-    events.push({ kind, text });
+function say(events, kind, text, detail = '') {
+    events.push(detail ? { kind, text, detail } : { kind, text });
+}
+
+/** "×1.25" with at most two decimals. */
+function times(value) {
+    return `×${Math.round(value * 100) / 100}`;
 }
 
 /** Running totals for the after-battle recap. Only shown to you, never sent to the AI. */
@@ -390,21 +469,26 @@ function doFight(state, data, rng, events) {
     const target = pickTarget(state, data.target, events, 'FIGHT');
     if (target) {
         const verdict = R.normalizeVerdict(data.verdict, R.FIGHT_VERDICTS, 'hit');
-        let damage = (rollInt(rng, 1, 6) + R.fightPower(getLv(state), actor.pc)) * R.FIGHT_VERDICTS[verdict];
-        if (damage > 0 && hasStatus(actor, 'INSPIRED')) { damage *= 1.5; useUp(actor, 'INSPIRED'); }
-        if (hasStatus(actor, 'RATTLED')) damage *= 0.75;
-        if (hasStatus(actor, 'EXHAUSTED')) damage *= 0.75;
-        if (hasStatus(target, 'OFF-BALANCE')) damage *= 1.25;
-        if (hasStatus(target, 'BOUND')) damage *= 1.15;
-        if (hasStatus(target, 'GUARDED')) damage *= 0.5;
+        const roll = rollInt(rng, 1, 6);
+        const power = R.fightPower(getLv(state), actor.pc);
+        let damage = (roll + power) * R.FIGHT_VERDICTS[verdict];
+        const why = [`1d6 rolled ${roll} + attack ${power} (LV ${getLv(state)}${actor.pc ? '' : ', companion'})`, `${verdict} ${times(R.FIGHT_VERDICTS[verdict])}`];
+        const mod = (on, label, factor) => { if (on) { damage *= factor; why.push(`${label} ${times(factor)}`); } };
+        if (damage > 0 && hasStatus(actor, 'INSPIRED')) { mod(true, 'INSPIRED', 1.5); useUp(actor, 'INSPIRED'); }
+        mod(hasStatus(actor, 'RATTLED'), 'RATTLED', 0.75);
+        mod(hasStatus(actor, 'EXHAUSTED'), 'EXHAUSTED', 0.75);
+        mod(hasStatus(target, 'OFF-BALANCE'), `${target.name} OFF-BALANCE`, 1.25);
+        mod(hasStatus(target, 'BOUND'), `${target.name} BOUND`, 1.15);
+        mod(hasStatus(target, 'GUARDED'), `${target.name} GUARDED`, 0.5);
         damage = damage > 0 ? Math.max(1, Math.round(damage)) : 0;
+        const detail = `${why.join(' · ')} → ${damage}`;
 
         if (!damage) {
-            say(events, 'info', `${actor.name} missed ${target.name}.`);
+            say(events, 'info', `${actor.name} missed ${target.name}.`, detail);
         } else {
             tally(state, 'dealt', damage);
             target.hp = Math.max(0, target.hp - damage);
-            say(events, 'info', `${actor.name} dealt ${damage} damage to ${target.name}${verdict === 'critical' ? ' (critical)' : ''}. HP ${target.hp}/${target.maxHp}.`);
+            say(events, 'info', `${actor.name} dealt ${damage} damage to ${target.name}${verdict === 'critical' ? ' (critical)' : ''}. HP ${target.hp}/${target.maxHp}.`, detail);
             if (target.hp === 0) {
                 if (data.lethal === true || String(data.lethal).toLowerCase() === 'true') {
                     target.state = 'killed';
@@ -436,6 +520,18 @@ function mercyStatusBonus(actor, target, team) {
     const limit = (value) => Math.min(value, R.MAX_MERCY_STATUS_BONUS);
     const inspired = team.some((m) => hasStatus(m, 'INSPIRED'));
     return { without: limit(other), with: limit(other * (inspired ? 1.5 : 1)), inspired };
+}
+
+/** " (FLUSTERED, INSPIRED; at most ×2)" — which statuses made up an ACT's MERCY multiplier. */
+function mercyStatusNames(actor, target, team, inspired) {
+    const names = [
+        hasStatus(actor, 'RATTLED') && 'RATTLED ×0.75',
+        (hasStatus(target, 'FLUSTERED') || hasStatus(target, 'CHARMED')) && `${hasStatus(target, 'FLUSTERED') ? 'FLUSTERED' : 'CHARMED'} ×1.5`,
+        hasStatus(target, 'TIRED') && 'TIRED ×1.25',
+        hasStatus(target, 'GUARDED') && 'GUARDED ×0.5',
+        inspired && 'INSPIRED ×1.5',
+    ].filter(Boolean);
+    return names.length ? ` (${names.join(', ')}; at most ×${R.MAX_MERCY_STATUS_BONUS})` : '';
 }
 
 function doAct(state, data, rng, events) {
@@ -470,6 +566,7 @@ function doAct(state, data, rng, events) {
         const isTeam = team.length > 1;
         const [lo, hi] = R.ACT_VERDICTS[verdict];
         let gain = rollInt(rng, lo, hi);
+        const why = [`${verdict} rolls ${lo}–${hi}%: ${gain}`];
         const key = `${norm(target.name)}|${norm(actName)}`;
         const repeats = verdict === 'check' ? 0 : (combat.actHistory[key] ?? 0);
         if (verdict !== 'check') combat.actHistory[key] = repeats + 1;
@@ -481,13 +578,17 @@ function doAct(state, data, rng, events) {
             if (cap !== null && gain > cap) {
                 gain = cap;
                 capped = true;
+                why.push(`${combat.cls}${isTeam ? ' Team' : ''} cap ${cap}%`);
             }
+            if (repeats) why.push(`repeated ${repeats}× ${times(0.5 ** repeats)}`);
             gain *= 0.5 ** repeats;
-            if (hasStatus(target, 'ENRAGED') && verdict === 'minor') gain = 0;
+            if (hasStatus(target, 'ENRAGED') && verdict === 'minor') { gain = 0; why.push('ENRAGED ignores minor ACTs'); }
             const bonus = mercyStatusBonus(actor, target, team);
             const plain = Math.round(gain * bonus.without);
             const boosted = Math.round(gain * bonus.with);
             if (bonus.inspired && boosted > plain) team.forEach((m) => useUp(m, 'INSPIRED'));
+            const used = boosted > plain ? bonus.with : bonus.without;
+            if (gain && used !== 1) why.push(`statuses ${times(used)}${mercyStatusNames(actor, target, team, boosted > plain)}`);
             gain = boosted;
         }
 
@@ -501,7 +602,7 @@ function doAct(state, data, rng, events) {
             target.mercy = clamp(before + gain, 0, 100);
             const sign = gain >= 0 ? '+' : '';
             const note = [capped ? `${combat.cls} cap` : '', repeats ? 'repeated ACT, weaker' : ''].filter(Boolean).join('; ');
-            say(events, gain < 0 ? 'bad' : 'info', `${who}: ${actName} → ${target.name} MERCY ${sign}${gain}%${note ? ` (${note})` : ''} (${before}% → ${target.mercy}%).`);
+            say(events, gain < 0 ? 'bad' : 'info', `${who}: ${actName} → ${target.name} MERCY ${sign}${gain}%${note ? ` (${note})` : ''} (${before}% → ${target.mercy}%).`, `${why.join(' · ')} → ${sign}${gain}%`);
             if (target.mercy >= 100 && before < 100) say(events, 'good', `${target.name} can be SPARED.`);
         }
     }
@@ -626,22 +727,31 @@ function doAttack(state, data, rng, events) {
     if (!targets.length) targets = state.party.filter((m) => !m.downed).slice(0, 1);
     if (!targets.length) return;
 
-    let power = R.ATTACK_POWER[combat.cls] * (all && targets.length > 1 ? 0.75 : 1);
-    power *= 1 + R.ENEMY_GROWTH_PER_LV[combat.cls].attack * (getLv(state) - 1);
-    if (hasStatus(attacker, 'TIRED')) power *= 0.75;
-    if (hasStatus(attacker, 'ENRAGED')) power *= 1.25;
-    if (hasStatus(attacker, 'GUARDED')) power *= 0.5;
-    if (hasStatus(attacker, 'DISTRACTED')) power *= 0.85;
+    const base = R.ATTACK_POWER[combat.cls];
+    let power = base * (all && targets.length > 1 ? 0.75 : 1);
+    const growth = 1 + R.ENEMY_GROWTH_PER_LV[combat.cls].attack * (getLv(state) - 1);
+    power *= growth;
+    const why = [`${combat.cls} hits for ${Math.round(base * 100)}% of base max HP`];
+    if (all && targets.length > 1) why.push(`everyone at once ${times(0.75)}`);
+    if (growth !== 1) why.push(`LV ${getLv(state)} ${times(growth)}`);
+    const mod = (status, factor) => { if (hasStatus(attacker, status)) { power *= factor; why.push(`${status} ${times(factor)}`); } };
+    mod('TIRED', 0.75);
+    mod('ENRAGED', 1.25);
+    mod('GUARDED', 0.5);
+    mod('DISTRACTED', 0.85);
 
     const name = cleanText(data.name ?? data.attack, 50) || 'Attack';
-    const hits = targets.map((member) => ({
-        name: member.name,
+    const hits = targets.map((member) => {
         // Based on max HP before LV bonuses, so the HP that LV adds is real protection.
-        damage: Math.max(1, Math.round(Math.max(1, member.maxHp - (member.lvBonus ?? 0)) * power * (0.8 + rng() * 0.4))),
-    }));
-    combat.attacks.push({ attacker: attacker.name, name, hits, ...(redirected ? { redirected: true } : {}) });
+        const baseHp = Math.max(1, member.maxHp - (member.lvBonus ?? 0));
+        const roll = 0.8 + rng() * 0.4;
+        const damage = Math.max(1, Math.round(baseHp * power * roll));
+        return { name: member.name, damage, why: `${member.name}: base max HP ${baseHp} · roll ${times(roll)} → up to ${damage}` };
+    });
+    combat.attacks.push({ attacker: attacker.name, name, hits: hits.map(({ why: _why, ...hit }) => hit), ...(redirected ? { redirected: true } : {}) });
     combat.phase = 'defense';
-    say(events, 'bad', `${attacker.name}: ${name} → ${hits.map((h) => `${h.name} (up to ${h.damage})`).join(', ')}.`);
+    say(events, 'bad', `${attacker.name}: ${name} → ${hits.map((h) => `${h.name} (up to ${h.damage})`).join(', ')}.`,
+        `${why.join(' · ')}. ${hits.map((h) => h.why).join('; ')}. Your defense decides how much lands.`);
 }
 
 function doDefend(state, data, rng, events) {
@@ -670,15 +780,17 @@ function doDefend(state, data, rng, events) {
                 verdict = 'full';
             }
             let damage = hit.damage * R.DEFENSE_VERDICTS[verdict];
+            const why = [`up to ${hit.damage}`, `${verdict} ${times(R.DEFENSE_VERDICTS[verdict])}`];
             if (damage > 0 && hasStatus(member, 'BRACED')) {
                 damage *= 0.5;
+                why.push(`BRACED ${times(0.5)}`);
                 useUp(member, 'BRACED');
             }
             damage = damage > 0 ? Math.max(1, Math.round(damage)) : 0;
             tally(state, 'taken', damage);
             member.hp = Math.max(0, member.hp - damage);
             const label = { full: 'full hit', glancing: 'glancing', clean: 'clean avoid', counter: 'creative counter' }[verdict];
-            say(events, damage ? 'bad' : 'good', `${attack.name} vs ${member.name}: ${label}${damage ? `, took ${damage}. HP ${member.hp}/${member.maxHp}` : ', no damage'}.`);
+            say(events, damage ? 'bad' : 'good', `${attack.name} vs ${member.name}: ${label}${damage ? `, took ${damage}. HP ${member.hp}/${member.maxHp}` : ', no damage'}.`, `${why.join(' · ')} → ${damage}`);
             if (verdict === 'counter') {
                 giveStatus(state, member, 'INSPIRED', 1);
                 say(events, 'good', `${member.name} is INSPIRED for the next turn.`);
@@ -738,7 +850,10 @@ function applyWildAttacks(state, events) {
         target.hp -= dealt;
         tally(state, 'dealt', dealt);
         const whom = target === enemy ? 'itself' : target.name;
-        say(events, 'good', `${enemy.name} is CONFUSED and hits ${whom} for ${dealt}. ${target.name} HP ${target.hp}/${target.maxHp}.`);
+        say(events, 'good', dealt
+            ? `${enemy.name} is CONFUSED and hits ${whom} for ${dealt}. ${target.name} HP ${target.hp}/${target.maxHp}.`
+            : `${enemy.name} is CONFUSED and hits ${whom}, but ${target === enemy ? 'it' : target.name} hangs on at 1 HP.`,
+            `A wild hit takes ${Math.round(R.CONFUSED_DAMAGE[0] * 100)}–${Math.round(R.CONFUSED_DAMAGE[1] * 100)}% of ${target.name}'s max HP (${target.maxHp}): ${damage}${dealt < damage ? `, stopped at 1 HP → ${dealt}` : ''}`);
     }
 }
 
@@ -749,7 +864,7 @@ function tickStatuses(entity, rng, events, isEnemy, fresh, state = null) {
         const damage = rollInt(rng, ...R.TICK_DAMAGE);
         if (state) tally(state, isEnemy ? 'dealt' : 'taken', damage);
         entity.hp = Math.max(isEnemy ? 1 : 0, entity.hp - damage);
-        say(events, 'bad', `${entity.name} took ${damage} from ${status}. HP ${entity.hp}/${entity.maxHp}.`);
+        say(events, 'bad', `${entity.name} took ${damage} from ${status}. HP ${entity.hp}/${entity.maxHp}.`, `${status} deals ${R.TICK_DAMAGE[0]}–${R.TICK_DAMAGE[1]} at the start of each round${isEnemy ? ' (never below 1 HP for enemies)' : ''}`);
         if (!isEnemy && entity.hp === 0) {
             entity.downed = true;
             if (state) tally(state, 'downs');
@@ -1230,6 +1345,7 @@ function encounterAfter(state, message, wasFighting) {
  */
 export function replayChat(chat, options = {}) {
     const state = createState(options);
+    if (options.carry) applyCarry(state, options.carry);
     const events = new Map();
     const battle = new Map();
     const last = Math.min(options.upTo ?? Infinity, (chat?.length ?? 0) - 1);

@@ -984,8 +984,84 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
 }
 
 .vohad-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 6px;
     font-size: 0.9em;
     color: var(--vohad-pink);
+}
+
+/* Story choices (outside battles) */
+.vohad-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 6px;
+    border-top: 3px solid #fff;
+}
+
+.vohad-choices-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.vohad-choice {
+    text-align: left;
+    white-space: normal;
+}
+
+/* Defense phase: the player's own recent defenses */
+.vohad-habits {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 8px;
+    border: 1px dashed #555;
+}
+
+.vohad-habit-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    font-size: 0.85em;
+}
+
+.vohad-habit-moves {
+    color: #cfcfcf;
+    font-family: var(--mainFontFamily, sans-serif);
+    font-size: 0.85em;
+}
+
+/* Tap a status to read what it does. */
+.vohad-status-chip {
+    padding: 0 3px;
+    border: 1px dotted currentColor;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: help;
+}
+
+.vohad-status-chip.is-open,
+.vohad-status-chip:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.vohad-status-chip:focus-visible {
+    outline: 2px solid var(--vohad-yellow);
+    outline-offset: 1px;
+}
+
+.vohad-status-info {
+    flex-basis: 100%;
+    padding: 3px 6px;
+    border-left: 2px solid currentColor;
+    color: #ddd;
+    font-family: var(--mainFontFamily, sans-serif);
+    font-size: 0.8em;
+    line-height: 1.35;
 }
 
 .vohad-battle {
@@ -1463,6 +1539,42 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
 .vohad-result-warn,
 .vohad-result-fix {
     color: #aaa;
+}
+
+/* A result with a breakdown: tap or click to see how it was worked out. */
+details.vohad-result > summary {
+    display: block;
+    cursor: pointer;
+    list-style: none;
+}
+
+details.vohad-result > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.vohad-result > summary::after {
+    content: " ?";
+    opacity: 0.45;
+    font-size: 0.85em;
+}
+
+details.vohad-result[open] > summary::after {
+    content: " ▴";
+}
+
+details.vohad-result > summary:focus-visible {
+    outline: 2px solid var(--vohad-yellow);
+    outline-offset: 1px;
+}
+
+.vohad-result-detail {
+    margin: 2px 0 4px 1.1em;
+    padding-left: 8px;
+    border-left: 2px solid #555;
+    color: #bdbdbd;
+    font-family: var(--mainFontFamily, sans-serif);
+    font-size: 0.72em;
+    line-height: 1.35;
 }
 
 /* Battle look for the messages of a fight. Readable chat font; only the frame changes. */
@@ -2365,4 +2477,44 @@ body.vohad-writing.vohad-shrink-always #vohad-hud.is-floating {
     display: flex;
     flex-direction: column;
     gap: 4px;
+}
+
+/* Continue in a new chat */
+.vohad-carry-row,
+.vohad-carried {
+    grid-column: 1 / -1;
+}
+
+.vohad-carry-btn {
+    width: 100%;
+}
+
+.vohad-carry-popup ul {
+    margin: 0.5em 0;
+    padding-left: 1.2em;
+    text-align: left;
+}
+
+.vohad-carry-popup p {
+    text-align: left;
+}
+
+/* Copy debug info */
+.vohad-debug-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.vohad-debug-text {
+    width: 100%;
+    min-height: 16em;
+    font-family: var(--monoFontFamily, monospace);
+    font-size: 0.8em;
+    white-space: pre-wrap;
+}
+
+.vohad-debug-copy {
+    align-self: flex-start;
 }

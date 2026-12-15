@@ -86,7 +86,8 @@ async function applyFix(getSettings, fix) {
     return false;
 }
 
-function runCheck(getSettings) {
+/** The check's results on the live setup (also for Copy debug info). */
+export function runCheck(getSettings) {
     const context = getContext();
     const oai = context.chatCompletionSettings;
     return checkSetup({

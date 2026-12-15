@@ -164,3 +164,36 @@ export function normalizeClass(value) {
     if (/BOSS/.test(text)) return 'BOSS';
     return 'NORMAL BATTLE';
 }
+
+/**
+ * What each status does, for the HUD (tap a status to read it). Numbers are the engine's; the
+ * parts in plain words are judged by the AI.
+ */
+const STATUS_INFO = {
+    INSPIRED: 'The next FIGHT deals ×1.5 damage, or the next ACT gains ×1.5 MERCY. Used up when it helps.',
+    BRACED: 'The next hit taken deals ×0.5. Used up by that hit.',
+    FOCUSED: 'Wider defense timing: the AI judges clean and counter defenses more generously.',
+    RATTLED: 'FIGHT damage and ACT MERCY ×0.75, and tighter defense windows (at least glancing unless the defense is creative).',
+    EXHAUSTED: 'FIGHT damage ×0.75. Can\'t join Team ACTs or cover allies.',
+    'OFF-BALANCE': 'Takes ×1.25 FIGHT damage, and its next attack is clumsier.',
+    DISTRACTED: 'Its attack deals ×0.85 and is simpler (no follow-up, feint or hazard).',
+    FEAR: 'Skips its attack. Doesn\'t work on MINI-BOSS or stronger enemies.',
+    FLUSTERED: 'ACTs on it gain ×1.5 MERCY, and its attacks are softer.',
+    CHARMED: 'ACTs on it gain ×1.5 MERCY, and its attacks are softer.',
+    TIRED: 'Its attacks deal ×0.75, and ACTs on it gain ×1.25 MERCY.',
+    ENRAGED: 'Its attacks deal ×1.25 and minor ACTs do nothing, but it is easier to bait in defense.',
+    GUARDED: 'Takes ×0.5 FIGHT damage and gains ×0.5 MERCY from ACTs; its attack deals ×0.5 and is easy to avoid.',
+};
+
+/** One status explained, for a party member or an enemy. */
+export function statusInfo(status, isEnemy = false) {
+    const name = String(status ?? '').toUpperCase();
+    if (name === 'BOUND') return isEnemy ? 'Takes ×1.15 FIGHT damage, and can\'t dodge, flee or charge.' : 'Can\'t move: only BLOCK, ITEM or an ally\'s help work as defenses.';
+    if (TICK_STATUSES.includes(name)) return `Takes ${TICK_DAMAGE[0]}–${TICK_DAMAGE[1]} damage at the start of each round${isEnemy ? ' (never below 1 HP)' : ''}.`;
+    if (name === 'CONFUSED') {
+        const pct = (n) => Math.round(n * 100);
+        return `Each round its attack may go wild: ${pct(CONFUSED_ODDS.miss)}% it misses everyone, ${pct(CONFUSED_ODDS.self)}% it hits itself, ${pct(CONFUSED_ODDS.ally)}% it hits another enemy (${pct(CONFUSED_DAMAGE[0])}–${pct(CONFUSED_DAMAGE[1])}% of max HP, never below 1). Otherwise it attacks normally.`;
+    }
+    return STATUS_INFO[name] ?? 'A story status: the AI decides what it does.';
+}
+

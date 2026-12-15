@@ -59,6 +59,9 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - If the AI forgets a status or names an enemy that is already down, the engine fills in for it, so a battle can't get stuck: an attack from a defeated, unknown, afraid or wildly confused enemy is counted for an enemy that can attack and hasn't yet, and when no enemy can attack, the round moves on.
 - **Defense habits:** the AI notes what each member did to defend ("ducked behind the fruit crates"). When enemies attack again, the engine block lists everyone's last few defenses, so the AI can tell a repeated habit (judged harsher; stronger foes bait it) from a new idea, even another creative dodge, which is judged on its own merit.
 - **CONFUSED enemies** are decided by the engine: each round a confused enemy may miss everyone, hit itself or hit another enemy (never below 1 HP), or attack normally. The AI is told before it writes the attacks.
+- **Why that number?** Results with a breakdown have a small **?** after them. Click (or hover) to see the math: the 1d6 roll, attack power, verdict, statuses and the final damage for FIGHT; the verdict's MERCY range, repeat penalty and status bonus for ACT; and how big an enemy attack could be before your defense.
+- **Status explanations:** status chips in the HUD (BURNING, CONFUSED, BOUND…) explain themselves. Hover one, or tap it on a phone, to see what it does in numbers. Statuses the engine doesn't run say that the AI decides what they do.
+- **Your last defenses:** in the defense phase, the HUD shows each targeted member's last two defenses (what they did and how it went), so you can see when you're about to repeat yourself.
 - **Only the rules a reply needs:** the Fancy preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,400 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
 
 **Random encounters**
@@ -78,6 +81,17 @@ With the combat engine on, the extension rolls for random encounters instead of 
 - Swipes keep the same roll. Deleting and resending your message rolls again.
 - **Encounter themes** (optional): one per line, with `x5` at the end for weight (`x0` switches a line off). A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
 - Each roll is saved on your message the first time the AI uses it. Changing the list or the settings later won't change a fight that has already started.
+
+**Story choices**
+
+Outside battles, when a reply ends with a numbered list of actions (the Fancy preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
+
+**Continue in a new chat**
+
+Long campaigns get slow and expensive. **Continue in a new chat** starts a fresh chat with the same character and carries over the party (HP, max HP, LV growth), items, currency, kills and LV, the World Trackers (scene, NPCs, places, news), and this chat's own battle choices. Find it in the HUD's **Party & items** panel, in the wand menu, or as `/vohad continue`. It shows what it will carry and asks first.
+- Only between fights, and not after a game over.
+- The old chat is left as it is.
+- The story text doesn't carry. The new chat starts from the greeting. The engine block and the trackers tell the AI the party, items and places, but not what happened, so sum it up in your first message (a summary extension's last summary works well).
 
 **Per chat**
 
@@ -105,8 +119,20 @@ Use `/vohad` in the chat box. Fixes are saved on the latest message.
 | `/vohad join Ari 18`, `/vohad leave Ari` | Changes the party |
 | `/vohad end`, `/vohad revive` | Ends the current battle, or undoes a game over |
 | `/vohad check` | Checks the preset and settings for setup problems (works with the engine off too) |
+| `/vohad continue` | Starts a new chat with the party, items and trackers carried over |
+| `/vohad debug` | Copy debug info (below) |
 
 **Stop / Reset Battle** in the wand menu also ends the engine's battle.
+
+**Reporting a bug:** **Copy debug info** (in the settings under Check my setup, in the wand menu, or `/vohad debug`) makes a report to paste into an issue. It includes:
+- versions, the API, model and preset;
+- the setup check;
+- the engine state and which rules were sent;
+- the World Trackers counts;
+- the engine tags from the last three replies and what the engine made of them;
+- your settings, with keys and long data hidden.
+
+It has no story text, but it does show character and party names, so read it before you share it.
 
 **Developing:** the rules live in `modules/engine/` with no SillyTavern imports. Run the tests with `npm test` (Node 20+).
 

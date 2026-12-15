@@ -2,11 +2,14 @@
 // Everything is built with DOM calls and textContent: names come from the AI.
 
 import { activeEnemies, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
+import { statusInfo } from './engine/rules.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 import { placeHud } from './hudWindow.js';
 
 const HUD_ID = 'vohad-hud';
-const ui = { menu: null, turnKey: null, detailsOpen: false, chatOpen: false, recapClosed: null, focusKey: null, viaKeyboard: false };
+// Result breakdowns the player opened, by message, line and text.
+const openDetails = new Set();
+const ui = { choicesClosed: null, statusOpen: null, menu: null, turnKey: null, detailsOpen: false, chatOpen: false, recapClosed: null, focusKey: null, viaKeyboard: false };
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -143,6 +146,27 @@ function recapKey(after) {
     return `${after.at ?? ''}|${recapLine(after.recap)}`;
 }
 
+/** The numbered choices the last story reply ended with, as buttons. */
+function renderChoices(choices, send) {
+    const box = el('div', 'vohad-choices');
+    const head = el('div', 'vohad-choices-head');
+    head.append(el('span', 'vohad-hud-label', 'WHAT WILL YOU DO?'));
+    const close = button('×', 'vohad-hud-toggle vohad-choices-close', () => {
+        ui.choicesClosed = choices.key;
+        refreshHud();
+    }, { title: 'Hide these choices' });
+    close.setAttribute('aria-label', 'Hide these choices');
+    head.append(close);
+    box.append(head);
+    const list = el('div', 'vohad-option-list');
+    choices.list.forEach((choice, n) => {
+        const option = optionButton(`${n + 1}. ${choice}`, () => send(choice, true), { className: 'vohad-choice', title: 'Send this as your next move' });
+        list.append(option);
+    });
+    box.append(list);
+    return box;
+}
+
 function bar(value, max, className) {
     const outer = el('div', `vohad-bar ${className}`);
     const inner = el('div', 'vohad-bar-fill');
@@ -153,9 +177,32 @@ function bar(value, max, className) {
     return outer;
 }
 
-function statusLabel(entity) {
+/**
+ * Status chips; tapping one explains it underneath (ui.statusOpen remembers which).
+ * @returns {HTMLElement|null}
+ */
+function statusChips(entity, isEnemy) {
     const entries = Object.entries(entity.statuses ?? {});
-    return entries.map(([name, turns]) => `${name} ${turns}t`).join(', ');
+    if (!entries.length) return null;
+    const box = el('div', 'vohad-status');
+    for (const [name, turns] of entries) {
+        const key = `${isEnemy ? 'e' : 'p'}|${entity.name}|${name}`;
+        const open = ui.statusOpen === key;
+        const chip = button(`${name} ${turns}t`, `vohad-status-chip${open ? ' is-open' : ''}`, () => {
+            ui.statusOpen = open ? null : key;
+            ui.focusKey = `status:${key}`;
+            refreshHud();
+        }, { title: `${name}: ${statusInfo(name, isEnemy)}` });
+        chip.dataset.vohadKey = `status:${key}`;
+        chip.setAttribute('aria-expanded', String(open));
+        chip.setAttribute('aria-label', `${name}, ${turns} turn${turns > 1 ? 's' : ''} left. Explain`);
+        box.append(chip);
+        if (open) {
+            const left = `${turns} turn${turns > 1 ? 's' : ''} left`;
+            box.append(el('div', 'vohad-status-info', `${name} (${entity.name}, ${left}): ${statusInfo(name, isEnemy)}`));
+        }
+    }
+    return box;
 }
 
 function summaryLine(state) {
@@ -163,7 +210,7 @@ function summaryLine(state) {
     return `${pc.name}  HP ${pc.hp}/${pc.maxHp}  ·  LV ${getLv(state)}  ·  ${state.gold} ${state.currency}`;
 }
 
-function renderDetails(state) {
+function renderDetails(state, { onContinue = null } = {}) {
     const box = el('div', 'vohad-hud-details');
     const party = el('div', 'vohad-hud-section');
     party.append(el('div', 'vohad-hud-label', 'PARTY'));
@@ -172,8 +219,8 @@ function renderDetails(state) {
         row.append(el('span', 'vohad-name', member.name + (member.downed ? ' (DOWNED)' : '')));
         row.append(bar(member.hp, member.maxHp, 'vohad-bar-hp'));
         row.append(el('span', 'vohad-num', `${member.hp}/${member.maxHp}`));
-        const status = statusLabel(member);
-        if (status) row.append(el('span', 'vohad-status', status));
+        const status = statusChips(member, false);
+        if (status) row.append(status);
         party.append(row);
     }
     const items = el('div', 'vohad-hud-section');
@@ -184,6 +231,16 @@ function renderDetails(state) {
         items.append(el('div', 'vohad-item-row', `${item.name} ×${item.qty}${effects ? `  (${effects})` : ''}`));
     }
     box.append(party, items);
+    if (state.carried) box.append(el('div', 'vohad-muted vohad-carried', 'Carried over from an earlier chat.'));
+    if (onContinue) {
+        const row = el('div', 'vohad-carry-row');
+        const go = button('Continue in a new chat', 'vohad-hud-toggle vohad-carry-btn', onContinue, {
+            title: 'Start a new chat with this party, these items and the World Trackers carried over (the old chat stays)',
+        });
+        go.dataset.vohadKey = 'continue';
+        row.append(go);
+        box.append(row);
+    }
     return box;
 }
 
@@ -204,8 +261,8 @@ function enemyRow(enemy, cls) {
         mercy.append(el('span', 'vohad-stat-label', 'MERCY'), bar(enemy.mercy, 100, 'vohad-bar-mercy'), el('span', 'vohad-num', `${enemy.mercy}%`));
         row.append(mercy);
     }
-    const status = statusLabel(enemy);
-    if (status) row.append(el('div', 'vohad-status', status));
+    const status = statusChips(enemy, true);
+    if (status) row.append(status);
     return row;
 }
 
@@ -221,8 +278,8 @@ function partyStrip(state) {
         chip.append(el('span', 'vohad-name', member.name));
         chip.append(bar(member.hp, member.maxHp, 'vohad-bar-hp'));
         chip.append(el('span', 'vohad-num', member.downed ? 'DOWNED' : `${member.hp}/${member.maxHp}`));
-        const status = statusLabel(member);
-        if (status) chip.append(el('span', 'vohad-status', status));
+        const status = statusChips(member, false);
+        if (status) chip.append(status);
         strip.append(chip);
     }
     return strip;
@@ -323,6 +380,30 @@ function playerMenu(state, actor, send) {
     return box;
 }
 
+/**
+ * What the targeted members did to defend lately (the AI sees the same list and judges a
+ * repeated habit harsher), so the player knows what a fresh idea would be.
+ */
+function recentDefenses(state) {
+    const combat = state.combat;
+    const targets = new Set(combat.attacks.flatMap((attack) => attack.hits.map((hit) => hit.name)));
+    const rows = [...targets].map((name) => {
+        const recent = (combat.defenses ?? []).filter((entry) => entry.name === name).slice(-2);
+        return recent.length ? [name, recent] : null;
+    }).filter(Boolean);
+    if (!rows.length) return null;
+    const box = el('div', 'vohad-habits');
+    box.title = 'The AI sees this list too: repeating a defense is judged harsher, a new idea on its own merit.';
+    box.append(el('div', 'vohad-hud-label', 'YOUR LAST DEFENSES'));
+    for (const [name, recent] of rows) {
+        const line = el('div', 'vohad-habit-row');
+        line.append(el('span', 'vohad-name', name));
+        line.append(el('span', 'vohad-habit-moves', recent.map((entry) => `${entry.move} (R${entry.round}${entry.verdict ? `, ${entry.verdict}` : ''})`).join(' · ')));
+        box.append(line);
+    }
+    return box;
+}
+
 function defenseMenu(state, send) {
     const box = el('div', 'vohad-menu-box');
     const list = el('div', 'vohad-incoming');
@@ -330,6 +411,8 @@ function defenseMenu(state, send) {
         list.append(el('div', 'vohad-incoming-row', `${attack.attacker}: ${attack.name} → ${attack.hits.map((hit) => hit.name).join(', ')}`));
     }
     box.append(list);
+    const habits = recentDefenses(state);
+    if (habits) box.append(habits);
     const row = el('div', 'vohad-menu');
     for (const name of ['DODGE', 'BLOCK', 'ITEM']) {
         row.append(commandButton(name, '', () => send(`${name}: `, false), { title: 'Describe how; the clearer the answer to the attack, the better' }));
@@ -367,13 +450,14 @@ function markKeys(battle, keyboard) {
 }
 
 /** Rebuilds the HUD from the latest state. */
-export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false, floating = false, canFloat = false, windowRect = null, onLayout = null, onWindowChange = null, chat = null }) {
-    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard, floating, canFloat, windowRect, onLayout, onWindowChange, chat };
+export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, writing = false, keyboard = false, floating = false, canFloat = false, windowRect = null, onLayout = null, onWindowChange = null, chat = null, choices = null, onContinue = null }) {
+    lastArgs = { state, enabled, send, collapsed, onToggle, onUndo, writing, keyboard, floating, canFloat, windowRect, onLayout, onWindowChange, chat, choices, onContinue };
     let hud = document.getElementById(HUD_ID);
     const restoreKey = ui.focusKey ?? focusedKey(hud);
     ui.focusKey = null;
     const host = document.getElementById('form_sheld');
-    if (!enabled || !state || !host || (!state.usesEngine && !state.combat)) {
+    const storyChoices = choices?.list?.length && !state?.combat && !state?.gameOver && !writing ? choices : null;
+    if (!enabled || !state || !host || (!state.usesEngine && !state.combat && !storyChoices)) {
         hud?.remove();
         return;
     }
@@ -436,7 +520,7 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         if (target && !target.disabled) target.focus({ preventScroll: true });
     };
     if (collapsed) return finish();
-    if (ui.detailsOpen) hud.append(renderDetails(state));
+    if (ui.detailsOpen) hud.append(renderDetails(state, { onContinue: state.combat || state.gameOver || writing ? null : onContinue }));
     if (showChat && ui.chatOpen) hud.append(renderChatPanel(chat));
 
     if (state.gameOver) {
@@ -449,6 +533,7 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
         ui.menu = null;
         ui.turnKey = null;
         if (state.aftermath?.recap && ui.recapClosed !== recapKey(state.aftermath)) hud.append(renderRecap(state, keyboard));
+        if (storyChoices && ui.choicesClosed !== storyChoices.key) hud.append(renderChoices(storyChoices, send));
         return finish();
     }
 
@@ -608,12 +693,22 @@ export function renderMessageResults(eventsByIndex, { enabled, battle = null, in
         if (!block || !text) continue;
         const box = el('div', 'vohad-results');
         box.setAttribute('aria-label', 'VOHAD engine results');
-        for (const event of events) {
-            const line = el('div', `vohad-result vohad-result-${event.kind}`);
+        events.forEach((event, n) => {
             const prefix = event.kind === 'warn' ? 'Engine note: ' : event.kind === 'fix' ? 'Fix: ' : '* ';
-            line.textContent = prefix + event.text;
+            if (!event.detail) {
+                box.append(el('div', `vohad-result vohad-result-${event.kind}`, prefix + event.text));
+                return;
+            }
+            // Tap or click a result to see how it was worked out (kept open across redraws).
+            const key = `${index}|${n}|${event.text}`;
+            const line = el('details', `vohad-result vohad-result-${event.kind} has-detail`);
+            const summary = el('summary', '', prefix + event.text);
+            summary.title = event.detail;
+            line.append(summary, el('div', 'vohad-result-detail', event.detail));
+            line.open = openDetails.has(key);
+            line.addEventListener('toggle', () => (line.open ? openDetails.add(key) : openDetails.delete(key)));
             box.append(line);
-        }
+        });
         text.after(box);
     }
 }
