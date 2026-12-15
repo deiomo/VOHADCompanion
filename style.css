@@ -505,14 +505,16 @@ body[data-vohad-theme="undertale"].vohad-gameover-dim #vohad-fx-overlay .vohad-f
 
 /* ---------- Duskfall ----------
    An original dark-fantasy look: indigo night, fountains of darkness pouring upward, teal edges
-   and a gold crescent. */
+   and a heart crest. */
 body[data-vohad-theme="duskfall"] {
     --vohad-rim: 112, 64, 220;
     --vohad-rim-alpha: 0.4;
     --vohad-spark: 140, 236, 224;
     --vohad-accent: 70, 226, 208;
-    --vohad-moon: 242, 201, 107;
+    --vohad-gold: 242, 201, 107;
     --vohad-night: 16, 8, 40;
+    /* The crest: a dark heart, a double white outline, and a fountain glyph (a diamond over three rising chevrons) */
+    --vohad-dusk-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 90C20 68 5 52 5 32 5 17 17 8 29 8c9 0 17 5 21 13 4-8 12-13 21-13 12 0 24 9 24 24 0 20-15 36-45 58Z' fill='%230b0420' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M50 90C20 68 5 52 5 32 5 17 17 8 29 8c9 0 17 5 21 13 4-8 12-13 21-13 12 0 24 9 24 24 0 20-15 36-45 58Z' fill='none' stroke='%23fff' stroke-width='2.6' transform='translate%2850 44%29 scale%28.8%29 translate%28-50 -44%29'/%3E%3Cpath d='M50 25l4.5 5.5-4.5 5.5-4.5-5.5Z' fill='%23fff'/%3E%3Cpath d='M44 47l6-5 6 5M41 54.5l9-7 9 7M38 62l12-9 12 9' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 body[data-vohad-theme="duskfall"][data-vohad-class="MINI-BOSS"] {
     --vohad-rim: 150, 70, 235;
@@ -536,7 +538,7 @@ body[data-vohad-theme="duskfall"][data-vohad-class="BATTLE OF HOPES AND DREAMS"]
 }
 
 /* Encounter: two night blades slash shut across the screen, a fountain of night erupts
-   from the bottom, and the crescent turns in above it */
+   from the bottom, and the crest rides up on it */
 body[data-vohad-theme="duskfall"] .vohad-fx-encounter {
     background: transparent;
 }
@@ -619,29 +621,26 @@ body[data-vohad-theme="duskfall"] .vohad-fx-encounter.active .vohad-fx-streaks i
     from { background-position: 0 0, 0 0, 0 0, 0 0; }
     to { background-position: 0 -122px, 0 -194px, 0 -86px, 0 0; }
 }
-/* The crescent: a gold disc with an offset disc cut out of it */
+/* The crest */
 body[data-vohad-theme="duskfall"] .vohad-fx-soul {
-    width: clamp(70px, 18vmin, 136px);
-    height: clamp(70px, 18vmin, 136px);
+    width: clamp(80px, 20vmin, 150px);
+    height: clamp(80px, 20vmin, 150px);
     font-size: 0;
-    background: radial-gradient(circle at 40% 40%, #fff6d6, rgb(var(--vohad-moon)) 45%, #b07a2a 72%);
-    border-radius: 50%;
-    -webkit-mask: radial-gradient(circle at 72% 36%, transparent 0 39%, #000 40%);
-    mask: radial-gradient(circle at 72% 36%, transparent 0 39%, #000 40%);
-    filter: drop-shadow(0 0 18px rgba(var(--vohad-moon), 0.8));
+    background: var(--vohad-dusk-crest) center / contain no-repeat;
+    filter: drop-shadow(0 0 14px rgba(var(--vohad-accent), 0.85)) drop-shadow(0 0 34px rgba(var(--vohad-rim), 0.7));
     opacity: 0;
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-encounter.active .vohad-fx-soul {
-    animation: vohad-dusk-moon 1.3s cubic-bezier(.2, .9, .3, 1) 0.2s forwards;
+    animation: vohad-dusk-crest 1.3s cubic-bezier(.2, .9, .3, 1) 0.2s forwards;
 }
-@keyframes vohad-dusk-moon {
-    0% { opacity: 0; transform: rotate(-120deg) scale(0.2); }
-    35% { opacity: 1; transform: rotate(-12deg) scale(1.1); }
-    60% { opacity: 1; transform: rotate(0) scale(1); }
-    85% { opacity: 1; transform: rotate(4deg) scale(1.05); }
-    100% { opacity: 0; transform: rotate(10deg) scale(2.4); }
+@keyframes vohad-dusk-crest {
+    0% { opacity: 0; transform: translateY(30vh) scale(0.3); }
+    35% { opacity: 1; transform: translateY(-2vh) scale(1.1); }
+    55% { opacity: 1; transform: translateY(0) scale(1); }
+    85% { opacity: 1; transform: translateY(-1vh) scale(1.04); }
+    100% { opacity: 0; transform: translateY(-4vh) scale(2.2); }
 }
-/* A thin diamond frame opens out from the crescent */
+/* A thin diamond frame opens out from the crest */
 body[data-vohad-theme="duskfall"] .vohad-fx-ring {
     width: 16vmin;
     height: 16vmin;
@@ -657,7 +656,7 @@ body[data-vohad-theme="duskfall"] .vohad-fx-encounter.active .vohad-fx-ring {
     0% { opacity: 1; transform: rotate(45deg) scale(0.4); }
     100% { opacity: 0; transform: rotate(45deg) scale(7); border-width: 1px; }
 }
-/* Boss and up: violet light fans out behind the crescent */
+/* Boss and up: violet light fans out behind the crest */
 body[data-vohad-theme="duskfall"] .vohad-fx-rays {
     width: 150vmax;
     height: 150vmax;
@@ -680,7 +679,7 @@ body[data-vohad-theme="duskfall"] .vohad-fx-burst i {
     background: rgb(var(--vohad-accent));
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-burst i:nth-child(3n) {
-    background: rgb(var(--vohad-moon));
+    background: rgb(var(--vohad-gold));
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-encounter.active .vohad-fx-burst i {
     animation-delay: calc(0.5s + var(--delay));
@@ -756,7 +755,7 @@ body[data-vohad-theme="duskfall"] .vohad-fx-particles i {
     animation-name: vohad-dusk-drift;
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-particles i:nth-child(4n) {
-    background: rgb(var(--vohad-moon));
+    background: rgb(var(--vohad-gold));
 }
 @keyframes vohad-dusk-drift {
     0% { transform: translate3d(0, 0, 0) rotate(-20deg); opacity: 0; }
@@ -830,30 +829,27 @@ body[data-vohad-theme="duskfall"] .vohad-fx-banner {
     letter-spacing: 0.24em;
     text-transform: none;
     color: #fff6d6;
-    text-shadow: 0 0 14px rgba(var(--vohad-accent), 0.9), 0 0 44px rgba(var(--vohad-moon), 0.6), 2px 2px 0 #12062a;
+    text-shadow: 0 0 14px rgba(var(--vohad-accent), 0.9), 0 0 44px rgba(var(--vohad-gold), 0.6), 2px 2px 0 #12062a;
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-result-burst i {
     width: calc(var(--size) * 0.9);
     height: calc(var(--size) * 3.2);
     clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-    background: rgb(var(--vohad-moon));
+    background: rgb(var(--vohad-gold));
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-result-burst i:nth-child(3n) { background: rgb(var(--vohad-accent)); }
-/* Game over: the crescent splits along the seam */
+/* Game over: the crest cracks down the middle */
 body[data-vohad-theme="duskfall"] .vohad-fx-break span {
     font-size: 0;
-    width: clamp(70px, 18vmin, 136px);
-    height: clamp(70px, 18vmin, 136px);
-    border-radius: 50%;
-    background: radial-gradient(circle at 40% 40%, #fff6d6, rgb(242, 201, 107) 45%, #b07a2a 72%);
-    -webkit-mask: radial-gradient(circle at 72% 36%, transparent 0 39%, #000 40%);
-    mask: radial-gradient(circle at 72% 36%, transparent 0 39%, #000 40%);
+    width: clamp(80px, 20vmin, 150px);
+    height: clamp(80px, 20vmin, 150px);
+    background: var(--vohad-dusk-crest) center / contain no-repeat;
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-break span:first-child {
-    clip-path: polygon(0 0, 56% 0, 44% 100%, 0 100%);
+    clip-path: polygon(0 0, 52% 0, 46% 28%, 56% 50%, 44% 72%, 52% 100%, 0 100%);
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-break span:last-child {
-    clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%);
+    clip-path: polygon(52% 0, 100% 0, 100% 100%, 52% 100%, 44% 72%, 56% 50%, 46% 28%);
 }
 body[data-vohad-theme="duskfall"] .vohad-fx-result.active[data-kind="gameover"] .vohad-fx-result-burst i {
     background: rgb(var(--vohad-accent));
