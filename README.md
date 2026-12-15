@@ -9,6 +9,12 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 - **Combat Engine (new, optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
 - **World Trackers (new, optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
+## Requirements
+- **SillyTavern 1.19.1 or newer.** Tested on 1.19.1. Older versions are untested.
+- **Chat Completion API.** The setup check warns about Text Completion.
+- **Combat Engine, Story choices, Continue in a new chat:** the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams). The Standalone Basic preset only works with the music, visual FX and Model Switcher.
+- **Model Switcher and a separate model for World Trackers:** Connection Profiles, from SillyTavern's built-in Connection Manager.
+
 ## Installation in SillyTavern
 1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
 2. Paste this repository's GitHub URL and click **Save**.
