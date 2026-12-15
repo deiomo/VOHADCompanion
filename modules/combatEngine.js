@@ -4,7 +4,8 @@ import { extension_prompt_roles, extension_prompt_types, saveSettingsDebounced }
 import { getContext } from '../../../../extensions.js';
 import { replayChat, findMember } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
-import { renderHud, renderMessageResults, removeHud } from './engineHud.js';
+import { undoRange } from './engine/undo.js';
+import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 
 const PROMPT_KEY = 'vohad_engine_state';
 const tagCache = new WeakMap();
@@ -19,11 +20,18 @@ export const ENGINE_DEFAULTS = {
     hudCollapsed: false,
     depth: 0,
     noGameOver: false,
+    keyboard: true,
+    // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
+    shrinkWhileWriting: 'phone',
 };
+
+export const SHRINK_MODES = ['phone', 'always', 'never'];
 
 let getSettingsRef = () => ({ engine: ENGINE_DEFAULTS });
 let latest = null;
 let renderTimer = null;
+let writing = false;
+let checkSetup = null;
 
 function engineSettings() {
     return getSettingsRef().engine ?? ENGINE_DEFAULTS;
@@ -93,10 +101,14 @@ function draw() {
         battle: on && settings.battleBox !== false ? latest?.battle : null,
         inBattle: on && Boolean(latest?.state?.combat),
     });
+    applyWritingClass();
     renderHud(latest?.state, {
         enabled: on,
         collapsed: settings.hudCollapsed,
         send: sendCommand,
+        writing,
+        keyboard: settings.keyboard !== false,
+        onUndo: undoLastTurn,
         onToggle: () => {
             // Read the settings again: SillyTavern may have replaced the object since this draw.
             const current = engineSettings();
@@ -137,6 +149,74 @@ async function addFix(fix) {
     refreshEngine();
 }
 
+/** body.vohad-writing shrinks the HUD while a reply is written (style.css picks phones or all). */
+function applyWritingClass() {
+    const mode = SHRINK_MODES.includes(engineSettings().shrinkWhileWriting) ? engineSettings().shrinkWhileWriting : 'phone';
+    document.body.classList.toggle('vohad-writing', writing && isOn() && mode !== 'never');
+    document.body.classList.toggle('vohad-shrink-always', mode === 'always');
+}
+
+function setWriting(next) {
+    if (writing === next) return;
+    writing = next;
+    if (isOn() && latest) draw();
+    else applyWritingClass();
+}
+
+/** True while SillyTavern generates anything (it sets body[data-generating] and shows Stop). */
+function isGenerating() {
+    return document.body.dataset.generating === 'true';
+}
+
+/** Deletes the last turn (the reply and the command it answered) so the engine replays without it. */
+async function undoLastTurn() {
+    const context = getContext();
+    const chat = context.chat ?? [];
+    if (isGenerating()) {
+        toastr.info('Wait for the reply to finish, or stop it, first.', 'VOHAD');
+        return;
+    }
+    const chatId = context.getCurrentChatId?.();
+    const length = chat.length;
+    const ids = undoRange(chat);
+    if (!ids.length) {
+        toastr.info('There is no turn of yours to undo.', 'VOHAD');
+        return;
+    }
+    const command = chat[ids[ids.length - 1]]?.mes ?? '';
+    const what = ids.length === 1 ? 'your last message' : ids.length === 2 ? 'the last reply and your command before it' : `the last ${ids.length - 1} replies and your command before them`;
+    const confirmed = await context.callGenericPopup(`Undo the last turn? This deletes ${what}. Your command goes back in the chat box.`, context.POPUP_TYPE?.CONFIRM ?? 2, '', { okButton: 'Undo', cancelButton: 'Cancel' });
+    if (!confirmed) return;
+    // The chat may have changed while the popup was open.
+    if (context.getCurrentChatId?.() !== chatId || chat.length !== length || isGenerating()) return;
+    // Delete from the end down to your command (SillyTavern may take tool-call messages along).
+    const keep = ids[ids.length - 1];
+    for (let guard = ids.length; chat.length > keep && guard > 0; guard--) {
+        if (typeof context.deleteMessage === 'function') await context.deleteMessage(chat.length - 1);
+        else await context.deleteLastMessage();
+    }
+    if (typeof context.deleteMessage !== 'function') await context.saveChat();
+    const textarea = document.getElementById('send_textarea');
+    if (textarea && !textarea.value && command) {
+        textarea.value = command;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    refreshEngine();
+}
+
+function bindWritingEvents() {
+    // SillyTavern marks every generation on body[data-generating]; quiet ones (summaries,
+    // /gen, prompt previews) don't write into the chat, so the HUD stays as it is for those.
+    let quiet = false;
+    const { eventSource, eventTypes } = getContext();
+    eventSource?.on(eventTypes?.GENERATION_STARTED, (type, options, dryRun) => {
+        quiet = Boolean(dryRun || type === 'quiet' || options?.quiet_prompt);
+    });
+    const update = () => setWriting(isGenerating() && !quiet);
+    new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ['data-generating'] });
+    update();
+}
+
 /** Ends engine combat (used by Stop / Reset Battle). */
 export async function resetEngineBattle() {
     if (isOn() && latest?.state.combat) await addFix({ op: 'end' });
@@ -150,6 +230,7 @@ const USAGE = [
     '/vohad give <item> [x<qty>] [heal <n>] [cure], /vohad take <item> [x<qty>]',
     '/vohad join <name> [maxhp], /vohad leave <name>',
     '/vohad end: stop the current battle, /vohad revive: undo a game over',
+    '/vohad check: check the preset and settings for setup problems',
 ].join('\n');
 
 function splitNameNumber(words) {
@@ -210,6 +291,7 @@ function registerCommand() {
         helpString: `<div>VOHAD Companion combat engine: check or correct the game state. Fixes are saved on the latest message.</div><pre>${USAGE}</pre>`,
         callback: async (_args, value) => {
             const text = String(value ?? '').trim();
+            if (text.toLowerCase() === 'check' && checkSetup) return await checkSetup();
             if (!isOn()) {
                 toastr.warning('Turn on the combat engine in Extensions → VOHAD Companion first.');
                 return '';
@@ -242,9 +324,15 @@ function escapeHtml(text) {
     return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
 }
 
-export function initEngine(getSettings) {
+export function initEngine(getSettings, { onCheck } = {}) {
     getSettingsRef = getSettings;
+    checkSetup = onCheck ?? null;
     globalThis.vohadEngineInterceptor = engineInterceptor;
+    bindWritingEvents();
+    // Capture phase: SillyTavern's own arrow keys (swipes) must not see keys the HUD used.
+    window.addEventListener('keydown', (event) => {
+        if (isOn() && handleHudKey(event, { writing: isGenerating() })) event.stopPropagation();
+    }, true);
     try {
         registerCommand();
     } catch (error) {

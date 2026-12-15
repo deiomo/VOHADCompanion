@@ -1955,3 +1955,117 @@ body.vohad-pixel-world .vohad-codex-sub {
 body.vohad-pixel-world .vohad-reply-text {
     font-family: var(--vohad-px);
 }
+
+/* ---- Settings: collapsible sections and the setup check ---- */
+.vohad-companion-settings .vohad-section {
+    margin: 6px 0 0;
+}
+
+.vohad-companion-settings .vohad-section > .inline-drawer-header {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, #555);
+}
+
+.vohad-companion-settings .vohad-section > .inline-drawer-content {
+    padding: 4px 0 8px 8px;
+}
+
+.vohad-companion-settings .vohad-check-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin: 6px 0;
+}
+
+.vohad-companion-settings .vohad-check-row .menu_button {
+    width: auto;
+    margin: 0;
+    gap: 6px;
+}
+
+.vohad-companion-settings .vohad-check-row .vohad-sublabel {
+    margin: 0;
+}
+
+.vohad-check {
+    text-align: left;
+}
+
+.vohad-check ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.vohad-check li {
+    display: flex;
+    gap: 8px;
+    padding: 6px 0;
+    border-top: 1px solid var(--SmartThemeBorderColor, #555);
+    line-height: 1.35;
+}
+
+.vohad-check li > span {
+    flex: 0 0 1.2em;
+    font-weight: bold;
+}
+
+.vohad-check-ok > span { color: #6c6; }
+.vohad-check-warn > span { color: #e8b13a; }
+.vohad-check-info > span { color: #7ab8ff; }
+
+.vohad-check-sum {
+    font-weight: bold;
+}
+
+/* ---- HUD: undo, key hints, shrinking while the AI writes ---- */
+.vohad-hud-undo:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.vohad-menu-btn {
+    position: relative;
+}
+
+.vohad-key {
+    display: none;
+}
+
+/* Number keys show only where there is a keyboard and a mouse. */
+@media (hover: hover) and (pointer: fine) {
+    #vohad-hud.is-keyboard .vohad-key {
+        display: inline-block;
+        font-family: var(--vohad-px);
+        font-size: 0.85em;
+        line-height: 1;
+        color: #888;
+    }
+
+    #vohad-hud.is-keyboard .vohad-menu-btn .vohad-key {
+        position: absolute;
+        top: 1px;
+        right: 3px;
+    }
+
+    #vohad-hud.is-keyboard .vohad-option .vohad-key {
+        order: -1;
+        min-width: 1ch;
+    }
+
+    #vohad-hud.is-keyboard .vohad-option .vohad-key::after {
+        content: ".";
+    }
+}
+
+/* While a reply is being written the menus can't be used, so give the reply the room. */
+body.vohad-writing.vohad-shrink-always #vohad-hud > :not(.vohad-hud-top) {
+    display: none;
+}
+
+@media (max-width: 700px), (max-height: 560px) {
+    body.vohad-writing #vohad-hud > :not(.vohad-hud-top) {
+        display: none;
+    }
+}

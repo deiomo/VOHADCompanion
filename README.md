@@ -12,7 +12,8 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 ## Installation in SillyTavern
 1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
 2. Paste this repository's GitHub URL and click **Save**.
-3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles.
+3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles. Each part of the settings (Model Switcher, Music & SFX, Visual FX, Combat Engine, World Trackers) is a section you can open and close.
+4. Click **Check my setup** (or type `/vohad check`). It compares your settings with the selected preset and lists anything that doesn't match. For example: the engine is on but the preset's Engine Tags prompt is off, world trackers are on while the preset's own sheet prompts are still on, a Connection Profile was deleted, or the API isn't Chat Completion.
 
 In **Model Switcher**, select your existing SillyTavern profiles from the **Story Profile** and **Combat Profile** dropdowns. Create new profiles in SillyTavern's **API Connections** menu.
 
@@ -40,6 +41,9 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - Party members act one at a time (PC first, then companions). After the last one, the enemies attack; describe your defense and send.
 - Before every reply the AI receives a short engine block with the true state and exactly what to do this reply. It ends its reply with small hidden tags (`<!-- VOHD_ACT {...} -->`), and the engine rolls the dice and applies the results.
 - The results appear under each AI message (damage, MERCY gains, items, LV ups, rewards). Engine notes in italics point out tags the engine had to ignore.
+- **↶ Undo** in the HUD's top row takes back the last turn: it deletes the last reply and the command before it (after you confirm), puts your command back in the chat box, and the battle returns to that point. It is greyed out while the AI is writing.
+- While the AI writes, the HUD shrinks to its top row so the reply has room. By default this happens on phones only. **Shrink the battle HUD while the AI writes** in the engine settings can make it always or never shrink.
+- **Keyboard (desktop):** `1`–`9` pick a command, or a choice once a menu is open. The numbers show on the buttons when you have a mouse. Arrow keys move between buttons and `Esc` closes a menu. The number keys also work from the empty chat box, but not in the defense phase, where you're meant to type. Once you've started typing, digits type normally. Turn this off with **Keyboard controls in battle**.
 - Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.
 
 **Fixing mistakes**
@@ -55,6 +59,7 @@ Use `/vohad` in the chat box. Fixes are saved on the latest message.
 | `/vohad give Fizzy Plum x2 heal 8`, `/vohad take Fizzy Plum` | Adds or removes items |
 | `/vohad join Ari 18`, `/vohad leave Ari` | Changes the party |
 | `/vohad end`, `/vohad revive` | Ends the current battle, or undoes a game over |
+| `/vohad check` | Checks the preset and settings for setup problems (works with the engine off too) |
 
 **Stop / Reset Battle** in the wand menu also ends the engine's battle.
 

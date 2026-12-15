@@ -9,202 +9,247 @@
                 <input id="vohad_enabled" type="checkbox" />
                 <span>Enable VOHAD Companion</span>
             </label>
-
-            <hr />
-            <h4>Model Switcher</h4>
-            <label class="checkbox_label">
-                <input id="vohad_ms_enabled" type="checkbox" />
-                <span>Auto-switch Connection Profile in combat</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_ms_story">Story Profile</label>
-                <select id="vohad_ms_story" class="text_pole vohad-profile-select" data-profile-setting="storyProfile"></select>
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_ms_combat">Combat Profile</label>
-                <select id="vohad_ms_combat" class="text_pole vohad-profile-select" data-profile-setting="combatProfile"></select>
-            </div>
-            <label class="checkbox_label">
-                <input id="vohad_ms_toast" type="checkbox" />
-                <span>Show toast notification on profile switch</span>
-            </label>
-            <div class="vohad-sublabel">Keep Story Profile active for:</div>
-            <div class="vohad-class-checks">
-                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="NORMAL BATTLE" type="checkbox" /><span>Normal Battle</span></label>
-                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="MINI-BOSS" type="checkbox" /><span>Mini-Boss</span></label>
-                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BOSS" type="checkbox" /><span>Boss</span></label>
-                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="CLIMAX BATTLE" type="checkbox" /><span>Climax Battle</span></label>
-                <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BATTLE OF HOPES AND DREAMS" type="checkbox" /><span>Battle of Hopes and Dreams</span></label>
+            <div class="vohad-check-row">
+                <button id="vohad_check" type="button" class="menu_button">
+                    <i class="fa-solid fa-stethoscope" aria-hidden="true"></i>
+                    <span>Check my setup</span>
+                </button>
+                <span class="vohad-sublabel">Looks for preset prompts and settings that don't match. Also <code>/vohad check</code>.</span>
             </div>
 
-            <hr />
-            <h4>Battle Music &amp; SFX</h4>
-            <label class="checkbox_label">
-                <input id="vohad_audio_enabled" type="checkbox" />
-                <span>Enable Battle Audio</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_audio_muted" type="checkbox" />
-                <span>Mute Audio</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_audio_volume">Volume (<span id="vohad_audio_volume_val">50%</span>)</label>
-                <input id="vohad_audio_volume" type="range" min="0" max="1" step="0.05" />
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>Model Switcher</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <label class="checkbox_label">
+                    <input id="vohad_ms_enabled" type="checkbox" />
+                    <span>Auto-switch Connection Profile in combat</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_ms_story">Story Profile</label>
+                    <select id="vohad_ms_story" class="text_pole vohad-profile-select" data-profile-setting="storyProfile"></select>
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_ms_combat">Combat Profile</label>
+                    <select id="vohad_ms_combat" class="text_pole vohad-profile-select" data-profile-setting="combatProfile"></select>
+                </div>
+                <label class="checkbox_label">
+                    <input id="vohad_ms_toast" type="checkbox" />
+                    <span>Show toast notification on profile switch</span>
+                </label>
+                <div class="vohad-sublabel">Keep Story Profile active for:</div>
+                <div class="vohad-class-checks">
+                    <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="NORMAL BATTLE" type="checkbox" /><span>Normal Battle</span></label>
+                    <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="MINI-BOSS" type="checkbox" /><span>Mini-Boss</span></label>
+                    <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BOSS" type="checkbox" /><span>Boss</span></label>
+                    <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="CLIMAX BATTLE" type="checkbox" /><span>Climax Battle</span></label>
+                    <label class="checkbox_label"><input class="vohad-keep-story-class" data-class="BATTLE OF HOPES AND DREAMS" type="checkbox" /><span>Battle of Hopes and Dreams</span></label>
+                </div>
+                </div>
             </div>
-            <p class="vohad-sublabel">Upload audio files up to 50 MB, paste a URL, or enter a filename from <code>audio/</code>.</p>
-            <div class="vohad-sublabel">BGM Tracks</div>
-            <div class="vohad-field-row">
-                <label for="vohad_track_normal">Normal Battle</label>
-                <input id="vohad_track_normal" type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>Battle Music &amp; SFX</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <label class="checkbox_label">
+                    <input id="vohad_audio_enabled" type="checkbox" />
+                    <span>Enable Battle Audio</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_audio_muted" type="checkbox" />
+                    <span>Mute Audio</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_audio_volume">Volume (<span id="vohad_audio_volume_val">50%</span>)</label>
+                    <input id="vohad_audio_volume" type="range" min="0" max="1" step="0.05" />
+                </div>
+                <p class="vohad-sublabel">Upload audio files up to 50 MB, paste a URL, or enter a filename from <code>audio/</code>.</p>
+                <div class="vohad-sublabel">BGM Tracks</div>
+                <div class="vohad-field-row">
+                    <label for="vohad_track_normal">Normal Battle</label>
+                    <input id="vohad_track_normal" type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_track_miniboss">Mini-Boss</label>
+                    <input id="vohad_track_miniboss" type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_track_boss">Boss</label>
+                    <input id="vohad_track_boss" type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_track_climax">Climax Battle</label>
+                    <input id="vohad_track_climax" type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_track_hopes">Hopes &amp; Dreams</label>
+                    <input id="vohad_track_hopes" type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
+                </div>
+                <div class="vohad-sublabel">One-Shot Cues:</div>
+                <div class="vohad-field-row">
+                    <label for="vohad_cue_encounter">Encounter SFX</label>
+                    <input id="vohad_cue_encounter" type="text" class="text_pole vohad-cue-input" placeholder="encounter.mp3" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_cue_victory">Victory Sting</label>
+                    <input id="vohad_cue_victory" type="text" class="text_pole vohad-cue-input" placeholder="victory.mp3" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_cue_gameover">Game Over</label>
+                    <input id="vohad_cue_gameover" type="text" class="text_pole vohad-cue-input" placeholder="gameover.mp3" />
+                </div>
+                </div>
             </div>
-            <div class="vohad-field-row">
-                <label for="vohad_track_miniboss">Mini-Boss</label>
-                <input id="vohad_track_miniboss" type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>Cosmetic Visual FX</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <label class="checkbox_label">
+                    <input id="vohad_fx_enabled" type="checkbox" />
+                    <span>Enable Visual FX</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_fx_theme">Visual Theme</label>
+                    <select id="vohad_fx_theme" class="text_pole"></select>
+                </div>
+                <label class="checkbox_label">
+                    <input id="vohad_fx_flash" type="checkbox" />
+                    <span>Encounter Flash</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_fx_shake" type="checkbox" />
+                    <span>Defense Phase Screen Shake</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_fx_ambient" type="checkbox" />
+                    <span>Class Ambient Overlays (edge glow and particles)</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_fx_sides" type="checkbox" />
+                    <span>Black backdrop beside the chat during battles</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_fx_result" type="checkbox" />
+                    <span>Victory / Game Over Effects</span>
+                </label>
+                </div>
             </div>
-            <div class="vohad-field-row">
-                <label for="vohad_track_boss">Boss</label>
-                <input id="vohad_track_boss" type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>Combat Engine</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <p class="vohad-sublabel">Tracks HP, MERCY, items, kills, LV and party turns in code instead of the AI. Use it with the <b>VOHAD Fancy</b> preset; the basic preset does not write engine tags.</p>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_enabled" type="checkbox" />
+                    <span>Enable combat engine</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_send" type="checkbox" />
+                    <span>Send battle commands as soon as a button is clicked</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_nogameover" type="checkbox" />
+                    <span>No game over on party wipe (the fight ends in DEFEAT instead)</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_results" type="checkbox" />
+                    <span>Show engine results under messages</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_battlebox" type="checkbox" />
+                    <span>Battle replies in a battle box (your commands as slim lines)</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_engine_keyboard" type="checkbox" />
+                    <span>Keyboard controls in battle (1–9 pick, arrows move, Esc closes a menu)</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_engine_shrink">Shrink the battle HUD while the AI writes</label>
+                    <select id="vohad_engine_shrink" class="text_pole">
+                        <option value="phone">On phones only</option>
+                        <option value="always">Always</option>
+                        <option value="never">Never</option>
+                    </select>
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_engine_maxhp">Starting max HP</label>
+                    <input id="vohad_engine_maxhp" type="number" min="1" max="999" class="text_pole" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_engine_currency">Currency name</label>
+                    <input id="vohad_engine_currency" type="text" class="text_pole" placeholder="G" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_engine_depth">State injection depth (0 = right before the reply)</label>
+                    <input id="vohad_engine_depth" type="number" min="0" max="4" class="text_pole" />
+                </div>
+                <p class="vohad-sublabel">Fix mistakes with <code>/vohad</code>, for example <code>/vohad hp Rowan 20</code>, <code>/vohad give Fizzy Plum x2 heal 8</code>, <code>/vohad state</code>.</p>
+                </div>
             </div>
-            <div class="vohad-field-row">
-                <label for="vohad_track_climax">Climax Battle</label>
-                <input id="vohad_track_climax" type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
+            <div class="inline-drawer vohad-section">
+                <div class="inline-drawer-toggle inline-drawer-header">
+                    <b>World Trackers</b>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content">
+                <p class="vohad-sublabel">A separate AI call updates the scene, A-Life, NPCs, locations and news after story replies, so the story AI doesn't have to write those sheets. They show in a scene bar above the chat box and in a codex. In the <b>Fancy</b> preset, turn off the Scene Sheet, A-Life World Tracker and NPC, Location &amp; News Sheets prompts, and turn on "World Trackers by VOHAD Companion".</p>
+                <label class="checkbox_label">
+                    <input id="vohad_world_enabled" type="checkbox" />
+                    <span>Enable world trackers</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_world_frequency">Update every N story replies (0 = only when you press ↻)</label>
+                    <input id="vohad_world_frequency" type="number" min="0" max="50" class="text_pole" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_world_profile">Tracker connection profile</label>
+                    <select id="vohad_world_profile" class="text_pole"></select>
+                </div>
+                <p class="vohad-sublabel">A cheap, fast model works well here. Pick a Connection Profile to use it for trackers only, without switching your chat model.</p>
+                <div class="vohad-field-row">
+                    <label for="vohad_world_context">Messages the tracker reads</label>
+                    <input id="vohad_world_context" type="number" min="1" max="30" class="text_pole" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_world_tokens">Max tracker reply length (tokens)</label>
+                    <input id="vohad_world_tokens" type="number" min="200" max="16000" class="text_pole" />
+                </div>
+                <p class="vohad-sublabel">Thinking models (GLM, DeepSeek R1, …) spend part of this on thinking, so give them 4000 or more.</p>
+                <label class="checkbox_label">
+                    <input id="vohad_world_inject" type="checkbox" />
+                    <span>Tell the story AI the current trackers</span>
+                </label>
+                <div class="vohad-field-row">
+                    <label for="vohad_world_depth">World block depth (0 = right before the reply)</label>
+                    <input id="vohad_world_depth" type="number" min="0" max="10" class="text_pole" />
+                </div>
+                <label class="checkbox_label">
+                    <input id="vohad_world_wait" type="checkbox" />
+                    <span>Wait for a running update before the next reply</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_world_sheets" type="checkbox" />
+                    <span>Also read sheets the story AI writes (older chats)</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_world_bar" type="checkbox" />
+                    <span>Show the scene bar</span>
+                </label>
+                <label class="checkbox_label">
+                    <input id="vohad_world_pixel" type="checkbox" />
+                    <span>Pixel style for the scene bar and codex (off: follow your SillyTavern theme)</span>
+                </label>
+                <p class="vohad-sublabel">Updates pause during battles. Use <code>/vohad-world update</code>, <code>/vohad-world codex</code> or <code>/vohad-world state</code> from Quick Replies.</p>
+                </div>
             </div>
-            <div class="vohad-field-row">
-                <label for="vohad_track_hopes">Hopes &amp; Dreams</label>
-                <input id="vohad_track_hopes" type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
-            </div>
-            <div class="vohad-sublabel">One-Shot Cues:</div>
-            <div class="vohad-field-row">
-                <label for="vohad_cue_encounter">Encounter SFX</label>
-                <input id="vohad_cue_encounter" type="text" class="text_pole vohad-cue-input" placeholder="encounter.mp3" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_cue_victory">Victory Sting</label>
-                <input id="vohad_cue_victory" type="text" class="text_pole vohad-cue-input" placeholder="victory.mp3" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_cue_gameover">Game Over</label>
-                <input id="vohad_cue_gameover" type="text" class="text_pole vohad-cue-input" placeholder="gameover.mp3" />
-            </div>
-
-            <hr />
-            <h4>Cosmetic Visual FX</h4>
-            <label class="checkbox_label">
-                <input id="vohad_fx_enabled" type="checkbox" />
-                <span>Enable Visual FX</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_fx_theme">Visual Theme</label>
-                <select id="vohad_fx_theme" class="text_pole"></select>
-            </div>
-            <label class="checkbox_label">
-                <input id="vohad_fx_flash" type="checkbox" />
-                <span>Encounter Flash</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_fx_shake" type="checkbox" />
-                <span>Defense Phase Screen Shake</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_fx_ambient" type="checkbox" />
-                <span>Class Ambient Overlays (edge glow and particles)</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_fx_sides" type="checkbox" />
-                <span>Black backdrop beside the chat during battles</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_fx_result" type="checkbox" />
-                <span>Victory / Game Over Effects</span>
-            </label>
-
-            <hr />
-            <h4>Combat Engine</h4>
-            <p class="vohad-sublabel">Tracks HP, MERCY, items, kills, LV and party turns in code instead of the AI. Use it with the <b>VOHAD Fancy</b> preset; the basic preset does not write engine tags.</p>
-            <label class="checkbox_label">
-                <input id="vohad_engine_enabled" type="checkbox" />
-                <span>Enable combat engine</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_engine_send" type="checkbox" />
-                <span>Send battle commands as soon as a button is clicked</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_engine_nogameover" type="checkbox" />
-                <span>No game over on party wipe (the fight ends in DEFEAT instead)</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_engine_results" type="checkbox" />
-                <span>Show engine results under messages</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_engine_battlebox" type="checkbox" />
-                <span>Battle replies in a battle box (your commands as slim lines)</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_engine_maxhp">Starting max HP</label>
-                <input id="vohad_engine_maxhp" type="number" min="1" max="999" class="text_pole" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_engine_currency">Currency name</label>
-                <input id="vohad_engine_currency" type="text" class="text_pole" placeholder="G" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_engine_depth">State injection depth (0 = right before the reply)</label>
-                <input id="vohad_engine_depth" type="number" min="0" max="4" class="text_pole" />
-            </div>
-            <p class="vohad-sublabel">Fix mistakes with <code>/vohad</code>, for example <code>/vohad hp Rowan 20</code>, <code>/vohad give Fizzy Plum x2 heal 8</code>, <code>/vohad state</code>.</p>
-
-            <hr />
-            <h4>World Trackers</h4>
-            <p class="vohad-sublabel">A separate AI call updates the scene, A-Life, NPCs, locations and news after story replies, so the story AI doesn't have to write those sheets. They show in a scene bar above the chat box and in a codex. In the <b>Fancy</b> preset, turn off the Scene Sheet, A-Life World Tracker and NPC, Location &amp; News Sheets prompts, and turn on "World Trackers by VOHAD Companion".</p>
-            <label class="checkbox_label">
-                <input id="vohad_world_enabled" type="checkbox" />
-                <span>Enable world trackers</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_world_frequency">Update every N story replies (0 = only when you press ↻)</label>
-                <input id="vohad_world_frequency" type="number" min="0" max="50" class="text_pole" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_world_profile">Tracker connection profile</label>
-                <select id="vohad_world_profile" class="text_pole"></select>
-            </div>
-            <p class="vohad-sublabel">A cheap, fast model works well here. Pick a Connection Profile to use it for trackers only, without switching your chat model.</p>
-            <div class="vohad-field-row">
-                <label for="vohad_world_context">Messages the tracker reads</label>
-                <input id="vohad_world_context" type="number" min="1" max="30" class="text_pole" />
-            </div>
-            <div class="vohad-field-row">
-                <label for="vohad_world_tokens">Max tracker reply length (tokens)</label>
-                <input id="vohad_world_tokens" type="number" min="200" max="16000" class="text_pole" />
-            </div>
-            <p class="vohad-sublabel">Thinking models (GLM, DeepSeek R1, …) spend part of this on thinking, so give them 4000 or more.</p>
-            <label class="checkbox_label">
-                <input id="vohad_world_inject" type="checkbox" />
-                <span>Tell the story AI the current trackers</span>
-            </label>
-            <div class="vohad-field-row">
-                <label for="vohad_world_depth">World block depth (0 = right before the reply)</label>
-                <input id="vohad_world_depth" type="number" min="0" max="10" class="text_pole" />
-            </div>
-            <label class="checkbox_label">
-                <input id="vohad_world_wait" type="checkbox" />
-                <span>Wait for a running update before the next reply</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_world_sheets" type="checkbox" />
-                <span>Also read sheets the story AI writes (older chats)</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_world_bar" type="checkbox" />
-                <span>Show the scene bar</span>
-            </label>
-            <label class="checkbox_label">
-                <input id="vohad_world_pixel" type="checkbox" />
-                <span>Pixel style for the scene bar and codex (off: follow your SillyTavern theme)</span>
-            </label>
-            <p class="vohad-sublabel">Updates pause during battles. Use <code>/vohad-world update</code>, <code>/vohad-world codex</code> or <code>/vohad-world state</code> from Quick Replies.</p>
         </div>
     </div>
 </div>
