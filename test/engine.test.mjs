@@ -419,3 +419,58 @@ test('replay marks the messages of a fight: the replies that start, continue and
     assert.equal(state.combat, null);
     assert.deepEqual([...battle], [[2, 'reply'], [3, 'command'], [4, 'reply']]);
 });
+
+test('hidden messages (/hide, memory extensions) still count; real system messages do not', () => {
+    const chat = [
+        ai(tag('GIVE', { item: 'Fizzy Plum', qty: 2, heal: 8 }) + tag('GOLD', { amount: 15 }) + tag('JOIN', { name: 'Ari', maxHp: 18 })),
+        user('go'), ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 60 }] })),
+        user('FIGHT'), ai(tag('FIGHT', { actor: 'Rowan', target: 'Rock', verdict: 'hit' })),
+    ];
+    const visible = play(chat).state;
+    // SillyTavern's /hide only sets is_system on the messages.
+    const hidden = play(chat.map((m, i) => (i < 4 ? { ...m, is_system: true } : m))).state;
+    assert.deepEqual(hidden, visible);
+    assert.equal(hidden.gold, 15);
+    assert.equal(hidden.party.length, 2);
+    assert.ok(hidden.combat);
+
+    // /sys narration, /comment and tool calls are not story replies, even with tag-like text.
+    const narrator = { mes: tag('GOLD', { amount: 99 }), is_user: false, is_system: true, name: 'Narrator', extra: { type: 'narrator' } };
+    const comment = { mes: tag('GOLD', { amount: 99 }), is_user: false, is_system: true, extra: { type: 'comment' } };
+    const tool = { mes: tag('GOLD', { amount: 99 }), is_user: false, is_system: true, extra: { tool_invocations: [] } };
+    const notice = { mes: tag('GOLD', { amount: 99 }), is_user: false, is_system: true, name: 'SillyTavern System' };
+    assert.equal(play([...chat, narrator, comment, tool, notice]).state.gold, 15);
+});
+
+test('no soft-locks: attacks from enemies not fighting, and every enemy afraid', () => {
+    // The AI attacks with a defeated enemy: counted as the one still fighting, so the fight goes on.
+    const chat = [
+        ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 5 }, { name: 'Moss', hp: 40 }] })), user('x'),
+        ai(tag('FIGHT', { target: 'Rock', verdict: 'critical' }) + tag('ATTACK', { attacker: 'Rock', target: 'Rowan' })),
+    ];
+    const { state, events } = play(chat);
+    assert.equal(state.combat.phase, 'defense');
+    assert.equal(state.combat.attacks[0].attacker, 'Moss');
+    assert.ok(events.get(2).some((e) => /"Rock" isn't fighting; the attack was counted as Moss's/.test(e.text)));
+    assert.match(buildStatePrompt(play(chat.slice(0, 1)).state), /Combat:/);
+
+    // Every enemy has FEAR: the enemy turn passes instead of waiting for refused attacks.
+    const afraid = play([
+        ai(tag('ENCOUNTER', { enemies: [{ name: 'Pup', hp: 30 }] })), user('x'),
+        ai(tag('STATUS', { target: 'Pup', status: 'FEAR', turns: 1 }) + tag('SKIP', {})),
+    ]);
+    assert.equal(afraid.state.combat.phase, 'player');
+    assert.equal(afraid.state.combat.round, 2);
+    assert.ok(afraid.events.get(2).some((e) => /too afraid to attack. Next round/.test(e.text)));
+});
+
+test('the enemy-turn prompt names who attacks and who is too afraid', () => {
+    const { state } = play([
+        ai(tag('ENCOUNTER', { enemies: [{ name: 'Rock', hp: 5 }, { name: 'Moss', hp: 40 }, { name: 'Pup', hp: 30 }] })), user('x'),
+        ai(tag('STATUS', { target: 'Pup', status: 'FEAR', turns: 2 }) + tag('FIGHT', { target: 'Rock', verdict: 'critical' })),
+    ]);
+    assert.equal(state.combat.phase, 'enemy');
+    const prompt = buildStatePrompt(state);
+    assert.match(prompt, /Attacking now: Moss \(only these/);
+    assert.match(prompt, /Pup has FEAR and doesn't attack/);
+});

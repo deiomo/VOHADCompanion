@@ -227,3 +227,18 @@ test('during a battle the world block is short: scene, NPCs present and the plac
     // "Jimble" in the scene finds "Jimble Pebblesworth" even with no nickname saved.
     assert.match(full, /NPCs present:\n- Jimble Pebblesworth/);
 });
+
+test('hidden replies keep their tracker updates; non-Latin names merge and are found', async () => {
+    const { replayWorld, makeStored, createWorld, applyUpdate, normalizeUpdate } = await import('../modules/trackers/core.js');
+    const { isMentioned } = await import('../modules/trackers/prompt.js');
+    const reply = { mes: 'Story.', is_user: false, extra: {} };
+    reply.extra.vohad_world = makeStored(reply, { npcs: [{ name: 'Ari', psychology: 'calm' }] });
+    const hidden = { ...reply, is_system: true };
+    assert.equal(replayWorld([hidden]).world.npcs.length, 1);
+
+    const world = createWorld();
+    for (let i = 0; i < 3; i++) applyUpdate(world, normalizeUpdate({ npcs: [{ name: 'アリ' }, { name: 'Дмитрий Волков' }, { name: '李明' }] }), i);
+    assert.deepEqual(world.npcs.map((n) => n.name), ['アリ', 'Дмитрий Волков', '李明']);
+    assert.equal(isMentioned({ name: 'アリ' }, 'アリは笑った。'), true);
+    assert.equal(isMentioned({ name: 'Дмитрий Волков' }, 'Вошёл Дмитрий Волков.'), true);
+});

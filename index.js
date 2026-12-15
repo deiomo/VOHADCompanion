@@ -7,6 +7,7 @@ import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFx
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
+import { isSystemMessage } from './modules/engine/text.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
@@ -96,7 +97,7 @@ function parseCombatStateFromChat() {
     for (let index = (chat?.length ?? 0) - 1; index >= 0; index--) {
         const message = chat[index];
         if (stoppedMessages.has(message)) break;
-        if (!message?.mes || message.is_user || message.is_system) continue;
+        if (!message?.mes || message.is_user || isSystemMessage(message)) continue;
 
         const text = message.mes;
         const isResult = /<!--\s*VOHD_RESULT_START\s*-->/i.test(text);

@@ -5,6 +5,7 @@
 import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
 import { makeStored, readTrackerReply, replayWorld, storedUpdate, storyText } from './trackers/core.js';
+import { isSystemMessage } from './engine/text.js';
 import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
 import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
 import { getConnectionProfiles } from './profileSwitcher.js';
@@ -60,7 +61,7 @@ function mentionText(end) {
     const last = Math.min(chat.length - 1, end ?? chat.length - 1);
     const texts = [];
     for (let i = last; i >= 0 && texts.length < 2; i--) {
-        if (chat[i] && !chat[i].is_system) texts.unshift(storyText(chat[i].mes, 3000));
+        if (chat[i] && !isSystemMessage(chat[i])) texts.unshift(storyText(chat[i].mes, 3000));
     }
     return texts.join('\n');
 }
@@ -178,7 +179,7 @@ function runUpdate(index) {
         const chat = context.chat ?? [];
         const chatId = context.getCurrentChatId?.();
         const message = chat[index];
-        if (!message || message.is_user || message.is_system) return;
+        if (!message || message.is_user || isSystemMessage(message)) return;
         const textBefore = message.mes;
         lastReply = null;
         setStatus('busy', 'Updating trackers…');
@@ -186,7 +187,7 @@ function runUpdate(index) {
             const { world } = compute(index, index);
             const count = Math.max(1, Math.min(30, Number(worldSettings().contextMessages) || WORLD_DEFAULTS.contextMessages));
             const recent = chat.slice(Math.max(0, index - count + 1), index + 1)
-                .filter((m) => m && !m.is_system)
+                .filter((m) => m && !isSystemMessage(m))
                 .map((m) => ({ name: m.is_user ? (context.name1 || 'Player') : (m.name || context.name2 || 'GM'), text: storyText(m.mes) }))
                 .filter((entry) => entry.text);
             const reply = await requestTrackers(buildTrackerRequest(world, recent));
@@ -224,7 +225,7 @@ export function updateWorldNow() {
     }
     const chat = getContext().chat ?? [];
     let index = chat.length - 1;
-    while (index >= 0 && (chat[index]?.is_user || chat[index]?.is_system)) index--;
+    while (index >= 0 && (chat[index]?.is_user || isSystemMessage(chat[index]))) index--;
     if (index < 0) {
         toastr.info('There is no AI message to read yet.');
         return null;
@@ -239,7 +240,7 @@ export function onWorldMessageReceived(messageId, type) {
         const chat = getContext().chat ?? [];
         const index = Number(messageId);
         const message = chat[index];
-        if (!message || message.is_user || message.is_system || index !== chat.length - 1) return;
+        if (!message || message.is_user || isSystemMessage(message) || index !== chat.length - 1) return;
         refreshWorld();
         const frequency = Math.max(0, Number(worldSettings().frequency) || 0);
         if (frequency === 0 || storedUpdate(message) || isInCombat()) return;

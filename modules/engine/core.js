@@ -3,6 +3,7 @@
 
 import * as R from './rules.js';
 import { HOLD_REPLIES, rollEncounter } from './encounters.js';
+import { isSystemMessage, nameKey, textOf } from './text.js';
 
 export const TAG_NAMES = [
     'ENCOUNTER', 'OPTIONS', 'FIGHT', 'ACT', 'ITEM', 'SPARE', 'SKIP', 'ATTACK', 'DEFEND', 'END',
@@ -102,8 +103,8 @@ const toInt = (value) => {
     const number = Number(value);
     return Number.isFinite(number) ? Math.round(number) : null;
 };
-const cleanText = (value, max = 60) => String(value ?? '').replace(/[\r\n<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-const norm = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const cleanText = (value, max = 60) => textOf(value).replace(/[\r\n<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const norm = nameKey;
 
 // ---------- state ----------
 
@@ -152,7 +153,7 @@ function findByName(list, name) {
 }
 
 export function findMember(state, name) {
-    if (PC_ALIASES.has(String(name ?? '').trim().toLowerCase())) return state.party[0];
+    if (PC_ALIASES.has(textOf(name).trim().toLowerCase())) return state.party[0];
     return findByName(state.party, name);
 }
 
@@ -561,11 +562,19 @@ function doAttack(state, data, rng, events) {
         say(events, 'warn', 'An enemy attack outside combat was ignored.');
         return;
     }
-    const attacker = findEnemy(combat, data.attacker ?? data.enemy ?? data.from, { activeOnly: true })
-        ?? (activeEnemies(state).length === 1 && !(data.attacker ?? data.enemy) ? activeEnemies(state)[0] : null);
+    const named = data.attacker ?? data.enemy ?? data.from;
+    let attacker = findEnemy(combat, named, { activeOnly: true });
     if (!attacker) {
-        say(events, 'warn', `Attack from unknown or inactive enemy "${cleanText(data.attacker ?? data.enemy) || '?'}" was ignored.`);
-        return;
+        // A defeated, misspelled or made-up attacker: count it as the next enemy still fighting
+        // that hasn't attacked yet (damage depends on the battle class, not on who attacks).
+        // Ignoring it would leave the fight waiting for an attack that never comes.
+        const attacked = new Set(combat.attacks.map((attack) => attack.attacker));
+        attacker = activeEnemies(state).find((enemy) => !attacked.has(enemy.name) && !hasStatus(enemy, 'FEAR')) ?? null;
+        if (!attacker) {
+            say(events, 'warn', `Attack from unknown or inactive enemy "${cleanText(named) || '?'}" was ignored.`);
+            return;
+        }
+        if (cleanText(named)) say(events, 'warn', `"${cleanText(named)}" isn't fighting; the attack was counted as ${attacker.name}'s.`);
     }
     if (hasStatus(attacker, 'FEAR')) {
         say(events, 'info', `${attacker.name} is too afraid to attack.`);
@@ -872,7 +881,8 @@ function doKill(state, data, events) {
 
 function doJoin(state, data, events) {
     const name = cleanText(data.name, 40);
-    if (!name || findMember(state, name)?.name === name) return;
+    // Already in the party under any case or spelling of the name (or it's the PC by another word).
+    if (!name || PC_ALIASES.has(name.toLowerCase()) || state.party.some((member) => norm(member.name) === norm(name))) return;
     if (state.party.length > R.MAX_COMPANIONS) {
         say(events, 'warn', `The party is full (${R.MAX_COMPANIONS} companions); ${name} could not join.`);
         return;
@@ -1014,6 +1024,12 @@ function settle(state, rng, events) {
     if (state.combat && state.combat.phase === 'player' && !waitingMembers(state).length) {
         state.combat.phase = 'enemy';
     }
+    // Enemies with FEAR don't attack. If none can, the enemy turn has nothing in it: next round
+    // (otherwise the fight would wait for attacks that are always refused).
+    if (state.combat?.phase === 'enemy' && activeEnemies(state).every((enemy) => hasStatus(enemy, 'FEAR'))) {
+        say(events, 'info', 'Every enemy is too afraid to attack. Next round.');
+        startNextRound(state, rng, events);
+    }
 }
 
 /**
@@ -1025,7 +1041,7 @@ function settle(state, rng, events) {
 export function applyMessage(state, message, index, tags = null) {
     const events = [];
     if (!message) return events;
-    const isAi = !message.is_user && !message.is_system;
+    const isAi = !message.is_user && !isSystemMessage(message);
 
     if (isAi) {
         const found = tags ?? parseTags(message.mes);
@@ -1060,13 +1076,29 @@ export function applyMessage(state, message, index, tags = null) {
 
 // ---------- random encounters ----------
 
+/** A roll saved on a message, checked (a hand-edited chat file can hold anything); null if unusable. */
+function storedRoll(saved) {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved) || typeof saved.hit !== 'boolean') return null;
+    const roll = toInt(saved.roll);
+    if (!saved.hit) return { hit: false, roll: roll === null ? null : clamp(roll, 1, 100) };
+    return {
+        hit: saved.hit,
+        roll: roll === null ? null : clamp(roll, 1, 100),
+        foes: cleanText(saved.foes, 120) || '1 enemy',
+        gender: ['male', 'female'].includes(saved.gender) ? saved.gender : null,
+        theme: cleanText(saved.theme, 200) || null,
+        ...(typeof saved.anywhere === 'boolean' ? { anywhere: saved.anywhere } : {}),
+        ...(typeof saved.interrupt === 'boolean' ? { interrupt: saved.interrupt } : {}),
+    };
+}
+
 /** Your message outside a fight: roll, unless one is already waiting or the party is resting. */
 function encounterOnUser(state, message, index, rules) {
     const enc = state.encounter;
     if (enc.pending || enc.calm < rules.cooldown) return;
     // A roll saved on the message when the AI was told about it wins, so changing the theme
     // list or the settings later can't change a fight already under way.
-    const stored = message.extra?.vohad_encounter;
+    const stored = storedRoll(message.extra?.vohad_encounter);
     // Otherwise tied to the message (not the reply), so swipes don't reroll; resending does.
     const result = stored && typeof stored === 'object'
         ? stored
@@ -1097,7 +1129,7 @@ function encounterAfter(state, message, wasFighting) {
         enc.calm = 0;
         return;
     }
-    if (state.combat || message.is_user || message.is_system) return;
+    if (state.combat || message.is_user || isSystemMessage(message)) return;
     enc.calm++;
     if (enc.pending && ++enc.pending.waited >= HOLD_REPLIES) enc.pending = null;
 }
@@ -1131,7 +1163,7 @@ export function replayChat(chat, options = {}) {
         const happened = applyMessage(state, message, index, tags);
         if (message) encounterAfter(state, message, fighting);
         if (happened.length) events.set(index, happened);
-        if (message && !message.is_system) {
+        if (message && !isSystemMessage(message)) {
             if (message.is_user) {
                 if (fighting) battle.set(index, 'command');
             } else if (fighting || state.combat) {
