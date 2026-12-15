@@ -2,6 +2,8 @@
 // the number of foes and an optional theme and gender are picked here, and the AI is only
 // told to start a fight when the roll hits. Pure (no SillyTavern imports), so it's tested.
 
+import { NSFW_THEMES } from './nsfwThemes.js';
+
 /** The presets' old frequency prompts, as modes. `cooldown` counts story replies after a fight. */
 export const ENCOUNTER_MODES = {
     normal: { chance: 30, anywhere: false, cooldown: 2, interrupt: false },
@@ -17,6 +19,20 @@ export const ENCOUNTER_DEFAULTS = {
     themes: '',
     pickGender: false,
 };
+
+/** NSFW battles: the built-in themes (minus the unticked ones), your own, and the gender mix. */
+export const NSFW_DEFAULTS = {
+    enabled: false,
+    female: 50, // % of random encounters with a female foe
+    off: [], // built-in themes left out
+    mine: '', // your own themes, one per line
+};
+
+/** The themes NSFW battles roll from: built-ins still ticked, then your own. */
+export function nsfwThemeList(nsfw) {
+    const off = new Set(Array.isArray(nsfw?.off) ? nsfw.off : []);
+    return [...NSFW_THEMES.filter((theme) => !off.has(theme.text)), ...parseWeightedList(nsfw?.mine)];
+}
 
 /** Foe counts, weighted like the presets' old {{random}} lists (8 : 4 : 3 : 1). */
 export const FOE_COUNTS = [
@@ -66,8 +82,10 @@ export function pickWeighted(list, rng) {
 /**
  * Settings → the rules replayChat uses, or null when random encounters are off.
  * @param {object} [settings] the engine's `encounters` settings
+ * @param {object} [nsfw] the engine's `nsfw` settings: when on, its themes and gender mix
+ *   replace the general ones
  */
-export function resolveEncounterRules(settings) {
+export function resolveEncounterRules(settings, nsfw = null) {
     const s = { ...ENCOUNTER_DEFAULTS, ...(settings ?? {}) };
     if (s.mode === 'off') return null;
     const base = s.mode === 'custom'
@@ -78,7 +96,11 @@ export function resolveEncounterRules(settings) {
             interrupt: Boolean(s.anywhere),
         }
         : ENCOUNTER_MODES[s.mode] ?? ENCOUNTER_MODES.anywhere;
-    return { ...base, themes: parseWeightedList(s.themes), pickGender: Boolean(s.pickGender) };
+    if (nsfw?.enabled) {
+        const female = clampInt(nsfw.female, 0, 100, NSFW_DEFAULTS.female);
+        return { ...base, themes: nsfwThemeList(nsfw), pickGender: true, female };
+    }
+    return { ...base, themes: parseWeightedList(s.themes), pickGender: Boolean(s.pickGender), female: 50 };
 }
 
 /** One d100 roll and, on a hit, what the encounter is. */
@@ -87,7 +109,8 @@ export function rollEncounter(rules, rng) {
     const result = { roll, hit: roll <= rules.chance };
     if (!result.hit) return result;
     result.foes = pickWeighted(FOE_COUNTS, rng);
-    result.gender = rules.pickGender ? (rng() < 0.5 ? 'male' : 'female') : null;
+    const female = (rules.female ?? 50) / 100;
+    result.gender = rules.pickGender ? (rng() < female ? 'female' : 'male') : null;
     result.theme = rules.themes.length ? pickWeighted(rules.themes, rng) : null;
     return result;
 }

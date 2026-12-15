@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { replayChat } from '../modules/engine/core.js';
 import { buildStatePrompt } from '../modules/engine/prompt.js';
-import { encounterLine, parseWeightedList, pickWeighted, resolveEncounterRules, rollEncounter } from '../modules/engine/encounters.js';
+import { encounterLine, nsfwThemeList, parseWeightedList, pickWeighted, resolveEncounterRules, rollEncounter } from '../modules/engine/encounters.js';
+import { NSFW_THEMES, VANILLA_THEME } from '../modules/engine/nsfwThemes.js';
 import { makeRng } from '../modules/engine/core.js';
 
 const tag = (name, data) => `<!-- VOHD_${name} ${JSON.stringify(data)} -->`;
@@ -28,7 +29,8 @@ test('weighted lists: weights, comments and blank lines', () => {
 
 test('modes match the old preset prompts, and off is off', () => {
     assert.equal(resolveEncounterRules({ mode: 'off' }), null);
-    assert.deepEqual({ ...resolveEncounterRules({ mode: 'normal' }), themes: undefined, pickGender: undefined }, { chance: 30, anywhere: false, cooldown: 2, interrupt: false, themes: undefined, pickGender: undefined });
+    const { chance, anywhere, cooldown, interrupt } = resolveEncounterRules({ mode: 'normal' });
+    assert.deepEqual({ chance, anywhere, cooldown, interrupt }, { chance: 30, anywhere: false, cooldown: 2, interrupt: false });
     assert.equal(resolveEncounterRules({ mode: 'chaos' }).chance, 50);
     assert.equal(resolveEncounterRules({}).anywhere, true); // default: fight anywhere
     assert.equal(resolveEncounterRules({ mode: 'custom', chance: 250 }).chance, 100);
@@ -126,4 +128,51 @@ test('encounters off: no state change and old chats replay the same', () => {
     const off = play(chat, null);
     assert.equal(off.state.encounter.pending, null);
     assert.equal(off.state.combat.theme, undefined);
+});
+
+test('NSFW battles: built-in themes minus the unticked, plus your own; replaces the general list', () => {
+    assert.equal(NSFW_THEMES.length, 44);
+    assert.equal(NSFW_THEMES.find((t) => t.text === VANILLA_THEME).weight, 28);
+    const list = nsfwThemeList({ off: ['foot fetish / foot worship', VANILLA_THEME], mine: 'Tickle fight x2' });
+    assert.equal(list.length, 43);
+    assert.ok(!list.some((t) => t.text === VANILLA_THEME));
+    assert.deepEqual(list.at(-1), { text: 'Tickle fight', weight: 2 });
+    const rules = resolveEncounterRules({ mode: 'anywhere', themes: 'General theme', pickGender: false }, { enabled: true, female: 50, off: [], mine: '' });
+    assert.equal(rules.pickGender, true);
+    assert.ok(!rules.themes.some((t) => t.text === 'General theme'));
+    const off = resolveEncounterRules({ mode: 'anywhere', themes: 'General theme' }, { enabled: false });
+    assert.deepEqual(off.themes, [{ text: 'General theme', weight: 1 }]);
+});
+
+test('NSFW battles: the male/female mix follows the slider', () => {
+    const count = (female) => {
+        const rules = { ...resolveEncounterRules({ mode: 'custom', chance: 100, anywhere: true, cooldown: 0 }, { enabled: true, female }) };
+        const rng = makeRng(11);
+        let women = 0;
+        for (let i = 0; i < 2000; i++) if (rollEncounter(rules, rng).gender === 'female') women++;
+        return women / 2000;
+    };
+    assert.equal(count(0), 0);
+    assert.equal(count(100), 1);
+    const mixed = count(70);
+    assert.ok(mixed > 0.66 && mixed < 0.74, `share ${mixed}`);
+});
+
+test('a roll saved on the message wins over the current settings', () => {
+    const saved = { roll: 4, hit: true, foes: '2 enemies', gender: 'female', theme: 'Saved theme', anywhere: true, interrupt: true };
+    const chat = [ai('Hello.'), { mes: 'We walk.', is_user: true, send_date: 'x', extra: { vohad_encounter: saved } }];
+    const rules = resolveEncounterRules({ mode: 'custom', chance: 0, anywhere: false, cooldown: 0, themes: 'Other' });
+    const { state } = play(chat, rules);
+    assert.equal(state.encounter.pending.theme, 'Saved theme');
+    assert.equal(state.encounter.pending.anywhere, true);
+    assert.equal(state.encounter.lastRoll.stored, true);
+    // a saved miss stays a miss even at 100%
+    chat[1].extra.vohad_encounter = { roll: 90, hit: false };
+    assert.equal(play(chat, always()).state.encounter.pending, null);
+    // without one, lastRoll says what to save
+    delete chat[1].extra;
+    const fresh = play(chat, always({ themes: 'Fresh' })).state.encounter.lastRoll;
+    assert.equal(fresh.at, 1);
+    assert.equal(fresh.stored, false);
+    assert.equal(fresh.result.theme, 'Fresh');
 });

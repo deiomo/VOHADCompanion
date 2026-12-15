@@ -66,7 +66,15 @@ With the combat engine on, the extension rolls for random encounters instead of 
 - If a fight would break a big emotional scene, the AI may hold it for one reply; then it has to start it. (In **Fight anywhere** it may interrupt.)
 - **Safe** and **Dangerous** come from World Trackers when they're on. Otherwise the AI is asked to skip the encounter somewhere safe.
 - Swipes keep the same roll. Deleting and resending your message rolls again.
-- **Encounter themes** (optional): one per line, with `x5` at the end for weight. A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way. The Fancy preset's Horny Enemies / DOL mode uses both; its list is `DOL encounter themes.txt` in the preset repository.
+- **Encounter themes** (optional): one per line, with `x5` at the end for weight. A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
+- Each roll is saved on your message the first time the AI uses it. Changing the list or the settings later won't change a fight that has already started.
+
+**NSFW Battles (18+)**
+
+These are for the Fancy preset's Horny Enemies / Degrees of Lewdity mode, and are off by default. While they're on, they replace the general theme list and the 50/50 gender pick:
+- **Themes:** the mode's 44 themes are built in. Untick any you don't want; "Vanilla (no set theme)" keeps its ×28 weight. You can add your own lines with weights too.
+- **Male/female mix:** a slider sets it, from 0% to 100% female.
+- **Prerequisites:** NSFW Battles need Random Encounters on. The preset's Horny Enemies prompt and **No game over on party wipe** must both be on too. **Check my setup** flags anything missing.
 - Fights that NPCs start for their own reasons don't need a roll and still happen any time.
 
 **Fixing mistakes**

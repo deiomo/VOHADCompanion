@@ -2136,3 +2136,23 @@ body.vohad-writing.vohad-shrink-always #vohad-hud.is-floating {
     background:
         linear-gradient(135deg, transparent 0 55%, #fff 55% 65%, transparent 65% 75%, #fff 75% 85%, transparent 85%);
 }
+
+/* ---- Settings: NSFW battles ---- */
+.vohad-companion-settings .vohad-nsfw-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 0 8px;
+    max-height: 260px;
+    overflow-y: auto;
+    margin: 4px 0 8px;
+    padding: 4px;
+    border: 1px solid var(--SmartThemeBorderColor, #555);
+}
+
+.vohad-companion-settings .vohad-nsfw-theme {
+    font-size: 0.9em;
+}
+
+.vohad-companion-settings .vohad-dim {
+    opacity: 0.5;
+}

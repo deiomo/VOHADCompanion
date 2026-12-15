@@ -44,12 +44,16 @@ function checkEncounters(settings, prompts, { ok, warn, info }) {
         info('Random encounters are off: only fights the story starts will happen.');
     }
 
-    const dol = prompts.find((p) => p.enabled && DOL.test(p.name ?? ''));
-    if (!dol) return;
-    if (!settings.engine?.noGameOver) warn('Horny Enemies / DOL mode is on, but "No game over on party wipe" is off. That mode needs it: turn it on under Combat Engine.');
-    if (encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest Fancy preset; its themes go in Random Encounters → Encounter themes.');
-    else if (encountersOn && !String(enc.themes ?? '').trim()) info('Horny Enemies / DOL mode is on, but no encounter themes are set. Paste the theme list (DOL encounter themes.txt in the preset repository) into Random Encounters → Encounter themes.');
-    if (encountersOn && !enc.pickGender) info('Horny Enemies / DOL mode alternates male and female foes: tick "Pick the foe\'s gender" under Random Encounters.');
+    const dolPrompt = prompts.find((p) => DOL.test(p.name ?? ''));
+    const dol = dolPrompt?.enabled ? dolPrompt : null;
+    const nsfw = settings.engine?.nsfw ?? {};
+    if (!dol && !nsfw.enabled) return;
+    if (!settings.engine?.noGameOver) warn('Horny Enemies / DOL mode needs "No game over on party wipe": turn it on under Combat Engine.');
+    if (dol && !nsfw.enabled) warn('The preset\'s Horny Enemies / DOL prompt is on, but NSFW Battles are off in VOHAD Companion, so no themes or male/female foes are rolled. Turn on "Enable NSFW battles".');
+    if (nsfw.enabled && dolPrompt && !dol) warn('NSFW Battles are on, but the preset\'s Horny Enemies / DOL prompt is off, so the AI gets themes without the NSFW rules. Turn that prompt on.');
+    if (nsfw.enabled && !encountersOn) warn('NSFW Battles roll their themes with random encounters, which are off. Pick how often under Random Encounters.');
+    if (dol && encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest Fancy preset.');
+    if (nsfw.enabled && dol && encountersOn) ok('NSFW battles: themes and male/female foes are rolled once per random encounter.');
 }
 
 /**
