@@ -4,7 +4,7 @@
 
 import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
-import { makeStored, readTrackerReply, replayWorld, storedUpdate, storyText } from './trackers/core.js';
+import { makeStored, readTrackerReply, replayWorld, snapshotWorld, storedUpdate, storyText } from './trackers/core.js';
 import { isSystemMessage } from './engine/text.js';
 import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
 import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
@@ -48,6 +48,7 @@ function isOn() {
 
 function compute(upTo, skipStoredAt) {
     return replayWorld(getContext().chat ?? [], {
+        start: getContext().chatMetadata?.vohad_carry?.world ?? null,
         upTo,
         skipStoredAt,
         readSheets: worldSettings().readSheets !== false,
@@ -266,6 +267,14 @@ export async function worldInterceptor(_chat, _contextSize, _abort, type) {
 }
 
 /** The scene's Safe/Dangerous zone as of message `end` (null when trackers are off or it's unknown). */
+/** The trackers as they stand now, for Continue in a new chat (null when they're off or empty). */
+export function currentWorldSnapshot() {
+    if (!isOn()) return null;
+    const world = compute().world;
+    const empty = !world.scene && !world.alife && !world.npcs.length && !world.locations.length && !world.news.length;
+    return empty ? null : snapshotWorld(world);
+}
+
 export function getWorldZone(end) {
     if (!isOn()) return null;
     return compute(end).world?.scene?.zone || null;

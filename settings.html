@@ -16,6 +16,13 @@
                 </button>
                 <span class="vohad-sublabel">Looks for preset prompts and settings that don't match. Also <code>/vohad check</code>.</span>
             </div>
+            <div class="vohad-check-row">
+                <button id="vohad_debug" type="button" class="menu_button">
+                    <i class="fa-solid fa-bug" aria-hidden="true"></i>
+                    <span>Copy debug info</span>
+                </button>
+                <span class="vohad-sublabel">A report to paste into a bug report: versions, settings (no keys), the engine state and the last replies' engine tags. No story text. Also <code>/vohad debug</code>.</span>
+            </div>
 
             <div class="inline-drawer vohad-section">
                 <div class="inline-drawer-toggle inline-drawer-header">
@@ -170,6 +177,10 @@
                 <label class="checkbox_label">
                     <input id="vohad_engine_keyboard" type="checkbox" />
                     <span>Keyboard controls in battle (1–9 pick, arrows move, Esc closes a menu)</span>
+                </label>
+                <label class="checkbox_label" title="When a story reply ends with numbered choices (1. … 2. …), they show as buttons in the HUD.">
+                    <input id="vohad_engine_choices" type="checkbox" />
+                    <span>Story choices as buttons (outside battles)</span>
                 </label>
                 <label class="checkbox_label" title="The Fancy preset marks which battle rules belong to which part of a fight. Story replies then skip the battle rules, and each battle reply gets only the ones it needs. Saves about 2,000 tokens per story reply.">
                     <input id="vohad_engine_trim_rules" type="checkbox" />

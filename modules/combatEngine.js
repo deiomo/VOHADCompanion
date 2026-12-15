@@ -2,9 +2,11 @@
 
 import { extension_prompt_roles, extension_prompt_types, saveSettingsDebounced } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
-import { replayChat, findMember } from './engine/core.js';
+import { replayChat, findMember, snapshotState } from './engine/core.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { gateMessages, rulePhases } from './engine/ruleGate.js';
+import { findChoices } from './engine/choices.js';
+import { isSystemMessage } from './engine/text.js';
 import { undoRange } from './engine/undo.js';
 import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
@@ -26,6 +28,8 @@ export const ENGINE_DEFAULTS = {
     keyboard: true,
     // Send only the battle rules (marked in the Fancy preset) that the next reply needs.
     trimRules: true,
+    // Numbered choices at the end of a story reply become buttons in the HUD.
+    storyChoices: true,
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
     encounters: { ...ENCOUNTER_DEFAULTS },
@@ -42,6 +46,8 @@ let latest = null;
 let renderTimer = null;
 let writing = false;
 let checkSetup = null;
+let onContinue = null;
+let onDebug = null;
 let getZone = () => null;
 // The rule phases of the reply being generated (set before each generation).
 let phasesNow = null;
@@ -155,9 +161,39 @@ export function computeEngine(upTo) {
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
         encounters: resolveEncounterRules(battles.encounters, battles.nsfw),
+        carry: context.chatMetadata?.vohad_carry?.engine ?? null,
         upTo,
         tagCache,
     });
+}
+
+/** What Copy debug info reports about the engine (null when it's off). */
+export function engineDebug() {
+    if (!isOn()) return null;
+    const { state, events } = computeEngine();
+    const chat = getContext().chat ?? [];
+    const trimming = engineSettings().trimRules !== false;
+    return {
+        usesEngine: Boolean(state.usesEngine),
+        combat: state.combat ? `${state.combat.cls ?? 'battle'}, ${state.combat.phase} phase, round ${state.combat.round ?? '?'}` : '',
+        gameOver: Boolean(state.gameOver),
+        carried: Boolean(state.carried),
+        phases: trimming ? [...rulePhases(state)] : [],
+        prompt: buildStatePrompt(state, { encounter: { zone: safeZone(chat.length - 1) } }),
+        events,
+    };
+}
+
+/**
+ * The engine state to carry into a new chat. `reason` says why it can't be carried now;
+ * a null snapshot with no reason means the engine is off or unused in this chat.
+ */
+export function engineSnapshot() {
+    if (!isOn()) return { snapshot: null, reason: '' };
+    const { state } = computeEngine();
+    if (state.combat) return { snapshot: null, reason: 'Finish or end this battle first, then continue in a new chat.' };
+    if (state.gameOver) return { snapshot: null, reason: 'The party has fallen. Load an earlier message (or /vohad revive) before continuing in a new chat.' };
+    return { snapshot: state.usesEngine ? snapshotState(state) : null, reason: '' };
 }
 
 function setPrompt(text) {
@@ -243,6 +279,16 @@ function sendCommand(text, autoSend) {
     }
 }
 
+/** The choices the last message ends with, if it's a story reply: {key, list}. */
+function lastReplyChoices() {
+    const chat = getContext().chat ?? [];
+    const index = chat.length - 1;
+    const message = chat[index];
+    if (!message || message.is_user || isSystemMessage(message)) return null;
+    const list = findChoices(message.mes);
+    return list.length ? { key: `${index}|${message.swipe_id ?? 0}|${list.join('|')}`, list } : null;
+}
+
 function draw() {
     const settings = engineSettings();
     const on = isOn();
@@ -264,6 +310,8 @@ function draw() {
         windowRect: settings.hudWindow,
         onLayout: (mode) => setHudLayout(mode),
         chat: hasChat() ? chatPanelInfo() : null,
+        onContinue: onContinue ? () => onContinue() : null,
+        choices: settings.storyChoices === false ? null : lastReplyChoices(),
         onWindowChange: (rect) => {
             engineSettings().hudWindow = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
             saveSettingsDebounced();
@@ -414,6 +462,8 @@ const USAGE = [
     '/vohad join <name> [maxhp], /vohad leave <name>',
     '/vohad end: stop the current battle, /vohad revive: undo a game over',
     '/vohad check: check the preset and settings for setup problems',
+    '/vohad continue: start a new chat with the party, items and trackers carried over',
+    '/vohad debug: copy a report to paste into a bug report',
 ].join('\n');
 
 function splitNameNumber(words) {
@@ -475,6 +525,11 @@ function registerCommand() {
         callback: async (_args, value) => {
             const text = String(value ?? '').trim();
             if (text.toLowerCase() === 'check' && checkSetup) return await checkSetup();
+            if (text.toLowerCase() === 'debug' && onDebug) return await onDebug();
+            if (text.toLowerCase() === 'continue' && onContinue) {
+                await onContinue();
+                return '';
+            }
             if (!isOn()) {
                 toastr.warning('Turn on the combat engine in Extensions → VOHAD Companion first.');
                 return '';
@@ -508,9 +563,11 @@ function escapeHtml(text) {
     return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
 }
 
-export function initEngine(getSettings, { onCheck, zone } = {}) {
+export function initEngine(getSettings, { onCheck, zone, continueChat, debug } = {}) {
     getSettingsRef = getSettings;
     checkSetup = onCheck ?? null;
+    onContinue = continueChat ?? null;
+    onDebug = debug ?? null;
     if (zone) getZone = zone;
     globalThis.vohadEngineInterceptor = engineInterceptor;
     bindWritingEvents();
