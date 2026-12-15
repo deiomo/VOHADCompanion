@@ -1018,7 +1018,8 @@ body[data-vohad-theme="starfall"].vohad-gameover-dim #vohad-fx-overlay .vohad-fx
 
 .vohad-enemies {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    /* A card needs room for "MERCY", a bar and "100%": narrower windows stack the cards. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr));
     gap: 6px;
 }
 
@@ -2064,6 +2065,12 @@ body.vohad-writing.vohad-shrink-always #vohad-hud > :not(.vohad-hud-top) {
     display: none;
 }
 
+/* A floating window the user resized keeps its height otherwise; let it fold up too. */
+body.vohad-writing.vohad-shrink-always #vohad-hud.is-floating {
+    height: auto !important;
+    min-height: 0;
+}
+
 @media (max-width: 700px), (max-height: 560px) {
     body.vohad-writing #vohad-hud > :not(.vohad-hud-top) {
         display: none;
@@ -2085,4 +2092,47 @@ body.vohad-writing.vohad-shrink-always #vohad-hud > :not(.vohad-hud-top) {
 
 .vohad-battle-head:has(.vohad-theme) {
     flex-wrap: wrap;
+}
+
+/* ---- Floating HUD window (desktop) ---- */
+#vohad-hud.is-floating {
+    position: fixed;
+    z-index: 40; /* above the chat column (30), below SillyTavern's top bar and drawers */
+    min-width: 280px;
+    min-height: 90px;
+    max-width: 100vw;
+    max-height: calc(100vh - 8px);
+    max-height: calc(100dvh - 8px);
+    margin: 0;
+    resize: both;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+}
+
+#vohad-hud.is-floating > .vohad-hud-top {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+#vohad-hud.is-floating.is-dragging,
+#vohad-hud.is-floating.is-dragging > .vohad-hud-top {
+    cursor: grabbing;
+    user-select: none;
+}
+
+#vohad-hud.is-floating.is-dragging {
+    opacity: 0.9;
+}
+
+/* The phone layout never floats (see hudWindow.js); hide the Float button there. */
+@media (max-width: 700px), (max-height: 560px) {
+    .vohad-hud-layout {
+        display: none;
+    }
+}
+
+/* A visible corner grip on the black window (Chromium and Safari; Firefox draws its own). */
+#vohad-hud.is-floating::-webkit-resizer {
+    background:
+        linear-gradient(135deg, transparent 0 55%, #fff 55% 65%, transparent 65% 75%, #fff 75% 85%, transparent 85%);
 }
