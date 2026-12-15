@@ -590,25 +590,29 @@ function doAttack(state, data, rng, events) {
     }
     const named = data.attacker ?? data.enemy ?? data.from;
     let attacker = findEnemy(combat, named, { activeOnly: true });
-    if (!attacker) {
-        // A defeated, misspelled or made-up attacker: count it as the next enemy still fighting
-        // that hasn't attacked yet (damage depends on the battle class, not on who attacks).
-        // Ignoring it would leave the fight waiting for an attack that never comes.
+    let redirected = false;
+    if (!attacker || !canAttack(state, attacker)) {
+        // A defeated, misspelled, made-up, afraid or wildly confused attacker: count it as the next
+        // enemy that can attack and hasn't yet (damage depends on the battle class, not on who
+        // attacks). Ignoring it would leave the fight waiting for an attack that never comes.
         const attacked = new Set(combat.attacks.map((attack) => attack.attacker));
-        attacker = activeEnemies(state).find((enemy) => !attacked.has(enemy.name) && canAttack(state, enemy)) ?? null;
-        if (!attacker) {
-            say(events, 'warn', `Attack from unknown or inactive enemy "${cleanText(named) || '?'}" was ignored.`);
+        const stand = activeEnemies(state).find((enemy) => !attacked.has(enemy.name) && canAttack(state, enemy)) ?? null;
+        const why = !attacker ? 'isn\'t fighting'
+            : hasStatus(attacker, 'FEAR') ? 'is too afraid to attack'
+                : 'is CONFUSED and its attack goes wild';
+        const who = attacker?.name ?? cleanText(named);
+        if (!stand) {
+            if (!attacker) say(events, 'warn', `Attack from unknown or inactive enemy "${who || '?'}" was ignored.`);
+            else say(events, 'info', `${who} ${why}.`);
             return;
         }
-        if (cleanText(named)) say(events, 'warn', `"${cleanText(named)}" isn't fighting; the attack was counted as ${attacker.name}'s.`);
-    }
-    if (hasStatus(attacker, 'FEAR')) {
-        say(events, 'info', `${attacker.name} is too afraid to attack.`);
-        return;
-    }
-    if (!canAttack(state, attacker)) {
-        say(events, 'info', `${attacker.name} is CONFUSED; its attack goes wild instead.`);
-        return;
+        if (who) say(events, attacker ? 'info' : 'warn', `${attacker ? who : `"${who}"`} ${why}; the attack was counted as ${stand.name}'s.`);
+        attacker = stand;
+        redirected = true;
+    } else {
+        // This enemy's own attack replaces one that was only counted for it.
+        const stood = combat.attacks.findIndex((attack) => attack.attacker === attacker.name && attack.redirected);
+        if (stood !== -1) combat.attacks.splice(stood, 1);
     }
     if (combat.phase === 'player' && waitingMembers(state).length) {
         say(events, 'warn', `Enemies attacked before ${waitingMembers(state).map((m) => m.name).join(', ')} acted.`);
@@ -635,7 +639,7 @@ function doAttack(state, data, rng, events) {
         // Based on max HP before LV bonuses, so the HP that LV adds is real protection.
         damage: Math.max(1, Math.round(Math.max(1, member.maxHp - (member.lvBonus ?? 0)) * power * (0.8 + rng() * 0.4))),
     }));
-    combat.attacks.push({ attacker: attacker.name, name, hits });
+    combat.attacks.push({ attacker: attacker.name, name, hits, ...(redirected ? { redirected: true } : {}) });
     combat.phase = 'defense';
     say(events, 'bad', `${attacker.name}: ${name} → ${hits.map((h) => `${h.name} (up to ${h.damage})`).join(', ')}.`);
 }

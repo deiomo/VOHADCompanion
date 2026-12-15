@@ -8,7 +8,9 @@ import { activeEnemies, waitingMembers } from './core.js';
 /** Phases a block can name. "combat" matches any reply during a fight. */
 export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'attack', 'defense', 'climax'];
 
-const BLOCK = /<!--\s*VOHAD rules:\s*([^>]*?)\s*-->([\s\S]*?)<!--\s*\/\s*VOHAD rules\s*-->[ \t]*(\n?)/gi;
+// The body can't contain another start marker, so a block whose end marker was deleted doesn't
+// swallow the next block: its start marker is dropped and its text is kept.
+const BLOCK = /<!--\s*VOHAD rules:\s*([^>]*?)\s*-->((?:(?!<!--\s*VOHAD rules:)[\s\S])*?)<!--\s*\/\s*VOHAD rules\s*-->[ \t]*(\n?)/gi;
 const LONE_MARKER = /<!--\s*\/?\s*VOHAD rules\b[^>]*-->[ \t]*\n?/gi;
 
 /**
