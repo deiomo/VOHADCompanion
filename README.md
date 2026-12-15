@@ -14,6 +14,10 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 2. Paste this repository's GitHub URL and click **Save**.
 3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles. Each part of the settings (Model Switcher, Music & SFX, Visual FX, Combat Engine, World Trackers) is a section you can open and close.
 4. Click **Check my setup** (or type `/vohad check`). It compares your settings with the selected preset and lists anything that doesn't match. For example: the engine is on but the preset's Engine Tags prompt is off, world trackers are on while the preset's own sheet prompts are still on, a Connection Profile was deleted, or the API isn't Chat Completion.
+   - Most problems have a button under them that fixes it, such as **Turn it on**. The list updates as you go.
+   - **Fix all** runs every fix that has only one right answer. When there are two (for example: turn NSFW battles on, or turn the Horny Enemies prompt off), you pick.
+   - Some things need you, so they have no button: the API type, a deleted profile, an old copy of the preset.
+   - Fixes to preset prompts work right away. To keep them in the preset file, press **Update current preset** (the save icon) in the Chat Completion presets.
 
 In **Model Switcher**, select your existing SillyTavern profiles from the **Story Profile** and **Combat Profile** dropdowns. Create new profiles in SillyTavern's **API Connections** menu.
 
@@ -41,6 +45,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - Party members act one at a time (PC first, then companions). After the last one, the enemies attack; describe your defense and send.
 - Before every reply the AI receives a short engine block with the true state and exactly what to do this reply. It ends its reply with small hidden tags (`<!-- VOHD_ACT {...} -->`), and the engine rolls the dice and applies the results.
 - The results appear under each AI message (damage, MERCY gains, items, LV ups, rewards). Engine notes in italics point out tags the engine had to ignore.
+- **After a fight**, the HUD shows a recap until the next reply: VICTORY (or TRUCE, ESCAPED, DEFEATED), rounds, damage dealt and taken, HP healed, items used, times downed, and who was spared, defeated or killed. **OK** closes it. The same recap stays as a line under the reply. It's only for you; the AI isn't sent it.
 - **↶ Undo** in the HUD's top row takes back the last turn: it deletes the last reply and the command before it (after you confirm), puts your command back in the chat box, and the battle returns to that point. It is greyed out while the AI is writing.
 - **Floating HUD (desktop):** press **Float** in the HUD's top row (or set **Battle HUD position** in the engine settings) to make it a window:
   - Drag it by its top bar and resize it from the corner grip. On a wide screen it starts beside the chat column, so the chat keeps its full height.
@@ -68,6 +73,10 @@ With the combat engine on, the extension rolls for random encounters instead of 
 - Swipes keep the same roll. Deleting and resending your message rolls again.
 - **Encounter themes** (optional): one per line, with `x5` at the end for weight. A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way.
 - Each roll is saved on your message the first time the AI uses it. Changing the list or the settings later won't change a fight that has already started.
+
+**Per chat**
+
+Each chat can have its own encounter mode and NSFW setting: a quiet slice-of-life chat with encounters off, a dungeon crawl on Chaos, NSFW on in one chat only. Open them with the HUD's **⚙** button (outside battles), or with **VOHAD: This Chat's Battles** in the wand menu (it works before the HUD appears). "Settings" means the chat follows the extension settings. The choices are saved in the chat. While a chat has its own choices, its ⚙ is marked **⚙\***. **Check my setup** checks them for the open chat.
 
 **NSFW Battles (18+)**
 

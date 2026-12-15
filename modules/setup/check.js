@@ -1,5 +1,13 @@
 // Pure setup check: compares the extension's settings with the current Chat Completion
 // preset and the Connection Profiles, and lists what to fix. No SillyTavern imports (tested).
+//
+// A problem can come with fixes, run by setupCheck.js when you press its button:
+//   { label, prompts: { identifier: on } }   turn preset prompts on or off
+//   { label, setting: 'engine.noGameOver', value }   change an extension setting
+//   { label, chat: 'nsfw', value }   change this chat's own choice (see chatChoices)
+// A problem with two fixes is one where you have to pick; "Fix all" leaves those alone.
+
+import { chatChoices, chatEncounterSettings } from '../engine/encounters.js';
 
 const SHEETS = [
     { id: '66213205-f9c3-42c9-8124-52a6ac14170a', name: /scene sheet/i, label: 'Scene Sheet' },
@@ -27,31 +35,50 @@ function findEngineTags(prompts) {
         ?? prompts.find((p) => /VOHD_[A-Z]+ \{/.test(p.content ?? '') && /\[VOHAD ENGINE\]/.test(p.content ?? ''));
 }
 
+const turn = (list, on) => Object.fromEntries(list.map((p) => [p.identifier, on]));
+
 /** Random encounters (rolled by the engine) and the Horny Enemies / DOL mode. */
-function checkEncounters(settings, prompts, { ok, warn, info }) {
-    const enc = settings.engine?.encounters ?? {};
-    const encountersOn = (enc.mode ?? 'anywhere') !== 'off';
+function checkEncounters(settings, prompts, chat, { ok, warn, info }) {
+    // This chat's own choices (HUD → This chat) win over the settings.
+    const choice = chatChoices(chat);
+    const own = chatEncounterSettings(settings.engine?.encounters, settings.engine?.nsfw, chat);
+    const encountersOn = own.encounters.mode !== 'off';
+    const encChat = choice.encounters !== 'default' ? ' (this chat\'s choice)' : '';
+    const nsfwChat = choice.nsfw !== 'default' ? ' (this chat\'s choice)' : '';
     const oldDice = prompts.filter((p) => p.enabled && isOldDicePrompt(p));
     const rule = findPrompt(prompts, ENCOUNTERS);
     if (encountersOn) {
-        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name?.trim()).join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`);
-        if (rule && !rule.enabled) warn('Random encounters are on, but the preset\'s "Encounters" prompt is off. Turn it on so the AI starts the fights the engine rolls.');
+        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name?.trim()).join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`, [{ label: `Turn ${oldDice.length > 1 ? 'them' : 'it'} off`, prompts: turn(oldDice, false) }]);
+        if (rule && !rule.enabled) warn('Random encounters are on, but the preset\'s "Encounters" prompt is off. Turn it on so the AI starts the fights the engine rolls.', [{ label: 'Turn it on', prompts: turn([rule], true) }]);
         if (!rule && !oldDice.length) info('This copy of the preset has no "Encounters" prompt. Re-import the latest Fancy preset so the AI knows the engine rolls encounters.');
-        if (rule?.enabled && !oldDice.length) ok('Random encounters are rolled by the engine.');
+        if (rule?.enabled && !oldDice.length) ok(`Random encounters are rolled by the engine${encChat}.`);
     } else if (oldDice.length) {
-        info('Random encounters are off in VOHAD Companion, so the preset\'s own encounter rolls are used.');
+        info(`Random encounters are off in VOHAD Companion${encChat}, so the preset's own encounter rolls are used.`);
     } else {
-        info('Random encounters are off: only fights the story starts will happen.');
+        info(`Random encounters are off${encChat}: only fights the story starts will happen.`);
     }
 
     const dolPrompt = prompts.find((p) => DOL.test(p.name ?? ''));
     const dol = dolPrompt?.enabled ? dolPrompt : null;
-    const nsfw = settings.engine?.nsfw ?? {};
+    const nsfw = own.nsfw;
     if (!dol && !nsfw.enabled) return;
-    if (!settings.engine?.noGameOver) warn('Horny Enemies / DOL mode needs "No game over on party wipe": turn it on under Combat Engine.');
-    if (dol && !nsfw.enabled) warn('The preset\'s Horny Enemies / DOL prompt is on, but NSFW Battles are off in VOHAD Companion, so no themes or male/female foes are rolled. Turn on "Enable NSFW battles".');
-    if (nsfw.enabled && dolPrompt && !dol) warn('NSFW Battles are on, but the preset\'s Horny Enemies / DOL prompt is off, so the AI gets themes without the NSFW rules. Turn that prompt on.');
-    if (nsfw.enabled && !encountersOn) warn('NSFW Battles roll their themes with random encounters, which are off. Pick how often under Random Encounters.');
+    // Turning NSFW on or off: this chat's choice when it has one, else the setting.
+    const setNsfw = (on) => (choice.nsfw !== 'default'
+        ? { label: `Turn NSFW battles ${on ? 'on' : 'off'} for this chat`, chat: 'nsfw', value: on ? 'on' : 'off' }
+        : { label: `Turn NSFW battles ${on ? 'on' : 'off'}`, setting: 'engine.nsfw.enabled', value: on });
+    if (!settings.engine?.noGameOver) warn('Horny Enemies / DOL mode needs "No game over on party wipe": turn it on under Combat Engine.', [{ label: 'Turn it on', setting: 'engine.noGameOver', value: true }]);
+    if (dol && !nsfw.enabled) warn(`The preset's Horny Enemies / DOL prompt is on, but NSFW Battles are off${nsfwChat}, so no themes or male/female foes are rolled. Turn on "Enable NSFW battles", or turn the prompt off.`, [setNsfw(true), { label: 'Turn the prompt off', prompts: turn([dol], false) }]);
+    if (nsfw.enabled && dolPrompt && !dol) warn(`NSFW Battles are on${nsfwChat}, but the preset's Horny Enemies / DOL prompt is off, so the AI gets themes without the NSFW rules. Turn that prompt on, or NSFW battles off.`, [{ label: 'Turn the prompt on', prompts: turn([dolPrompt], true) }, setNsfw(false)]);
+    if (nsfw.enabled && !encountersOn) {
+        const settingsOff = (settings.engine?.encounters?.mode ?? 'anywhere') === 'off';
+        let fix = { label: 'Turn encounters on (Fight anywhere)', setting: 'engine.encounters.mode', value: 'anywhere' };
+        if (choice.encounters === 'off') {
+            fix = settingsOff
+                ? { label: 'Fight anywhere in this chat', chat: 'encounters', value: 'anywhere' }
+                : { label: 'Use the settings in this chat', chat: 'encounters', value: 'default' };
+        }
+        warn(`NSFW Battles roll their themes with random encounters, which are off${encChat}. Pick how often under Random Encounters.`, [fix]);
+    }
     if (dol && encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest Fancy preset.');
     if (nsfw.enabled && dol && encountersOn) ok('NSFW battles: themes and male/female foes are rolled once per random encounter.');
 }
@@ -64,16 +91,17 @@ function checkEncounters(settings, prompts, { ok, warn, info }) {
  * @param {{identifier: string, name?: string, content?: string, enabled: boolean}[]} input.prompts
  *   the preset's prompts that are in its prompt order, with their on/off state
  * @param {{id: string, name: string}[]} input.profiles Connection Profiles
- * @returns {{level: 'ok'|'warn'|'info', text: string}[]}
+ * @param {{encounters?: string, nsfw?: string}|null} [input.chat] this chat's own choices
+ * @returns {{level: 'ok'|'warn'|'info', text: string, fixes?: object[]}[]}
  */
-export function checkSetup({ settings, mainApi, presetName = '', prompts = [], profiles = [] }) {
+export function checkSetup({ settings, mainApi, presetName = '', prompts = [], profiles = [], chat = null }) {
     const out = [];
     const ok = (text) => out.push({ level: 'ok', text });
-    const warn = (text) => out.push({ level: 'warn', text });
+    const warn = (text, fixes = []) => out.push({ level: 'warn', text, ...(fixes.length ? { fixes } : {}) });
     const info = (text) => out.push({ level: 'info', text });
 
     if (!settings?.enabled) {
-        warn('VOHAD Companion is turned off ("Enable VOHAD Companion" at the top of its settings).');
+        warn('VOHAD Companion is turned off ("Enable VOHAD Companion" at the top of its settings).', [{ label: 'Turn it on', setting: 'enabled', value: true }]);
         return out;
     }
 
@@ -97,12 +125,12 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
 
         // Combat engine ⇄ the preset's engine tags rule.
         if (!fancy) {
-            if (engineOn) warn('The combat engine is on, but the Basic preset doesn\'t write engine tags, so nothing will be tracked. Use the Fancy preset, or turn the engine off.');
+            if (engineOn) warn('The combat engine is on, but the Basic preset doesn\'t write engine tags, so nothing will be tracked. Use the Fancy preset, or turn the engine off.', [{ label: 'Turn the engine off', setting: 'engine.enabled', value: false }]);
             else ok('Combat engine off, as the Basic preset expects.');
         } else if (engineOn && !engineTags.enabled) {
-            warn(`The combat engine is on, but the preset's "${engineTags.name}" prompt is off. Turn it on, or the AI won't write the tags the engine reads.`);
+            warn(`The combat engine is on, but the preset's "${engineTags.name}" prompt is off. Turn it on, or the AI won't write the tags the engine reads.`, [{ label: 'Turn it on', prompts: turn([engineTags], true) }]);
         } else if (!engineOn && engineTags.enabled) {
-            warn('The Fancy preset tells the AI to follow the engine, but the combat engine is off: battles will have no HP, MERCY or menus. Turn on "Enable combat engine".');
+            warn('The Fancy preset tells the AI to follow the engine, but the combat engine is off: battles will have no HP, MERCY or menus. Turn on "Enable combat engine".', [{ label: 'Turn the engine on', setting: 'engine.enabled', value: true }]);
         } else if (engineOn) {
             ok('Combat engine on, and the preset\'s engine tags prompt is on.');
         } else {
@@ -110,22 +138,25 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         }
 
         // World trackers ⇄ the preset's sheet prompts.
-        const sheetsOn = SHEETS.map((sheet) => ({ sheet, prompt: findPrompt(prompts, sheet) }))
-            .filter(({ prompt }) => prompt?.enabled)
-            .map(({ prompt, sheet }) => prompt.name?.trim() || sheet.label);
+        const sheets = SHEETS.map((sheet) => ({ sheet, prompt: findPrompt(prompts, sheet) })).filter(({ prompt }) => prompt);
+        const sheetPrompts = sheets.filter(({ prompt }) => prompt.enabled).map(({ prompt }) => prompt);
+        const sheetsOn = sheets.filter(({ prompt }) => prompt.enabled).map(({ prompt, sheet }) => prompt.name?.trim() || sheet.label);
         const companion = findPrompt(prompts, COMPANION_TRACKERS);
         if (worldOn) {
-            if (sheetsOn.length) warn(`World trackers are on, but the story AI is still asked to write: ${sheetsOn.join(', ')}. Turn ${sheetsOn.length > 1 ? 'those prompts' : 'that prompt'} off to save tokens.`);
-            if (companion && !companion.enabled) warn('Turn on the preset\'s "World Trackers by VOHAD Companion" prompt so the story AI knows the trackers are handled for it.');
+            if (sheetsOn.length) warn(`World trackers are on, but the story AI is still asked to write: ${sheetsOn.join(', ')}. Turn ${sheetsOn.length > 1 ? 'those prompts' : 'that prompt'} off to save tokens.`, [{ label: `Turn ${sheetsOn.length > 1 ? 'them' : 'it'} off`, prompts: turn(sheetPrompts, false) }]);
+            if (companion && !companion.enabled) warn('Turn on the preset\'s "World Trackers by VOHAD Companion" prompt so the story AI knows the trackers are handled for it.', [{ label: 'Turn it on', prompts: turn([companion], true) }]);
             if (!companion && fancy) info('This copy of the preset has no "World Trackers by VOHAD Companion" prompt. Re-import the latest Fancy preset to get it.');
             if (!sheetsOn.length && (companion?.enabled || !companion)) ok('World trackers on, and the preset\'s own sheets are off.');
         } else if (companion?.enabled) {
-            warn('The preset\'s "World Trackers by VOHAD Companion" prompt is on, but world trackers are off, so nothing updates the scene or NPCs. Turn on world trackers, or turn that prompt off and the sheet prompts back on.');
+            warn('The preset\'s "World Trackers by VOHAD Companion" prompt is on, but world trackers are off, so nothing updates the scene or NPCs. Turn on world trackers, or turn that prompt off and the sheet prompts back on.', [
+                { label: 'Turn world trackers on', setting: 'world.enabled', value: true },
+                { label: 'Use the preset\'s sheets', prompts: { ...turn([companion], false), ...turn(sheets.map(({ prompt }) => prompt), true) } },
+            ]);
         } else {
             ok('World trackers off: the story AI writes the sheets itself.');
         }
 
-        if (fancy && engineOn) checkEncounters(settings, prompts, { ok, warn, info });
+        if (fancy && engineOn) checkEncounters(settings, prompts, chat, { ok, warn, info });
     }
 
     // Connection Profiles.
@@ -139,7 +170,7 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
     const ms = settings.modelSwitcher;
     if (ms?.enabled) {
         if (!profiles.length) {
-            warn('The model switcher is on, but there are no Connection Profiles. Make a Story and a Combat profile in API Connections, or turn the switcher off.');
+            warn('The model switcher is on, but there are no Connection Profiles. Make a Story and a Combat profile in API Connections, or turn the switcher off.', [{ label: 'Turn the switcher off', setting: 'modelSwitcher.enabled', value: false }]);
         } else {
             const story = byRef(ms.storyProfile || 'Story');
             const combat = byRef(ms.combatProfile || 'Combat');

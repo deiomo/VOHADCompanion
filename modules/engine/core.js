@@ -199,6 +199,17 @@ function say(events, kind, text) {
     events.push({ kind, text });
 }
 
+/** Running totals for the after-battle recap. Only shown to you, never sent to the AI. */
+function newStats() {
+    return { dealt: 0, taken: 0, healed: 0, items: 0, downs: 0 };
+}
+function tally(state, key, amount = 1) {
+    const combat = state.combat;
+    if (!combat || !amount) return;
+    combat.stats ??= newStats();
+    combat.stats[key] += amount;
+}
+
 function addKills(state, count, events) {
     const before = getLv(state);
     state.kills = Math.max(0, state.kills + count);
@@ -246,7 +257,7 @@ function startOrJoinEncounter(state, data, rng, events) {
             return;
         }
         if (cls === 'BATTLE OF HOPES AND DREAMS') state.hopesUsed = true;
-        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, env: null, fresh: [] };
+        state.combat = { cls, round: 1, phase: 'player', enemies: [], acted: [], attacks: [], actHistory: {}, options: null, env: null, fresh: [], stats: newStats() };
         state.aftermath = null;
         say(events, 'info', `${cls} begins!`);
     } else if (data.class || data.cls) {
@@ -364,6 +375,7 @@ function doFight(state, data, rng, events) {
         if (!damage) {
             say(events, 'info', `${actor.name} missed ${target.name}.`);
         } else {
+            tally(state, 'dealt', damage);
             target.hp = Math.max(0, target.hp - damage);
             say(events, 'info', `${actor.name} dealt ${damage} damage to ${target.name}${verdict === 'critical' ? ' (critical)' : ''}. HP ${target.hp}/${target.maxHp}.`);
             if (target.hp === 0) {
@@ -497,6 +509,7 @@ function doItem(state, data, events) {
                     target.downed = false;
                     parts.push(`${target.name} is back up`);
                 }
+                tally(state, 'healed', target.hp - before);
                 parts.push(`${target.name} recovered ${target.hp - before} HP (${target.hp}/${target.maxHp})`);
             }
             if (item.cure) {
@@ -508,6 +521,7 @@ function doItem(state, data, events) {
                 parts.push(`${target.name} is ${item.status}`);
             }
             if (item.consumable) item.qty -= 1;
+            tally(state, 'items');
             say(events, 'good', `${actor.name} used ${item.name}${parts.length ? `: ${parts.join(', ')}` : ''}.`);
             state.inventory = state.inventory.filter((entry) => entry.qty > 0);
         }
@@ -618,6 +632,7 @@ function doDefend(state, data, rng, events) {
                 useUp(member, 'BRACED');
             }
             damage = damage > 0 ? Math.max(1, Math.round(damage)) : 0;
+            tally(state, 'taken', damage);
             member.hp = Math.max(0, member.hp - damage);
             const label = { full: 'full hit', glancing: 'glancing', clean: 'clean avoid', counter: 'creative counter' }[verdict];
             say(events, damage ? 'bad' : 'good', `${attack.name} vs ${member.name}: ${label}${damage ? `, took ${damage}. HP ${member.hp}/${member.maxHp}` : ', no damage'}.`);
@@ -627,6 +642,7 @@ function doDefend(state, data, rng, events) {
             }
             if (member.hp === 0) {
                 member.downed = true;
+                tally(state, 'downs');
                 say(events, 'bad', `${member.name} is DOWNED.`);
             }
         }
@@ -636,15 +652,17 @@ function doDefend(state, data, rng, events) {
     startNextRound(state, rng, events);
 }
 
-function tickStatuses(entity, rng, events, isEnemy, fresh) {
+function tickStatuses(entity, rng, events, isEnemy, fresh, state = null) {
     for (const status of R.TICK_STATUSES) {
         if (!hasStatus(entity, status)) continue;
         if (isEnemy ? entity.state !== 'active' : entity.downed) continue;
         const damage = rollInt(rng, ...R.TICK_DAMAGE);
+        if (state) tally(state, isEnemy ? 'dealt' : 'taken', damage);
         entity.hp = Math.max(isEnemy ? 1 : 0, entity.hp - damage);
         say(events, 'bad', `${entity.name} took ${damage} from ${status}. HP ${entity.hp}/${entity.maxHp}.`);
         if (!isEnemy && entity.hp === 0) {
             entity.downed = true;
+            if (state) tally(state, 'downs');
             say(events, 'bad', `${entity.name} is DOWNED.`);
         }
     }
@@ -663,8 +681,38 @@ function startNextRound(state, rng, events) {
     combat.phase = 'player';
     const fresh = new Set(combat.fresh ?? []);
     combat.fresh = [];
-    for (const member of state.party) tickStatuses(member, rng, events, false, fresh);
-    for (const enemy of combat.enemies) tickStatuses(enemy, rng, events, true, fresh);
+    for (const member of state.party) tickStatuses(member, rng, events, false, fresh, state);
+    for (const enemy of combat.enemies) tickStatuses(enemy, rng, events, true, fresh, state);
+}
+
+/** What a fight came to, for the recap under the last reply and in the HUD. */
+function buildRecap(combat, outcome) {
+    const names = (wanted) => combat.enemies.filter((e) => e.state === wanted).map((e) => e.name);
+    return {
+        outcome,
+        cls: combat.cls,
+        theme: combat.theme ?? null,
+        rounds: combat.round,
+        ...newStats(),
+        ...(combat.stats ?? {}),
+        spared: names('spared'),
+        defeated: names('defeated'),
+        killed: names('killed'),
+    };
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** "3 rounds · 42 damage dealt · …" (exported for the HUD). */
+export function recapLine(recap) {
+    const parts = [plural(recap.rounds, 'round'), `${recap.dealt} damage dealt`, `${recap.taken} taken`];
+    if (recap.healed) parts.push(`${recap.healed} HP healed`);
+    if (recap.items) parts.push(plural(recap.items, 'item') + ' used');
+    if (recap.downs) parts.push(`downed ${recap.downs}×`);
+    if (recap.spared.length) parts.push(`spared ${recap.spared.join(', ')}`);
+    if (recap.defeated.length) parts.push(`defeated ${recap.defeated.join(', ')}`);
+    if (recap.killed.length) parts.push(`killed ${recap.killed.join(', ')}`);
+    return parts.join(' · ');
 }
 
 function endCombat(state, outcome, rng, events) {
@@ -682,6 +730,10 @@ function endCombat(state, outcome, rng, events) {
         say(events, 'bad', 'The party was overwhelmed. DEFEAT.');
     } else {
         say(events, 'info', outcome === 'escape' ? 'You escaped.' : 'The fight ended in a truce.');
+    }
+    if (outcome !== 'reset') {
+        aftermath.recap = buildRecap(combat, outcome);
+        events.push({ kind: 'recap', text: `Recap: ${recapLine(aftermath.recap)}.`, playerOnly: true });
     }
     for (const member of state.party) {
         member.statuses = {};
@@ -798,9 +850,11 @@ function doHp(state, data, events) {
     }
     const before = member.hp;
     member.hp = clamp(member.hp + amount, 0, member.maxHp);
+    tally(state, amount > 0 ? 'healed' : 'taken', Math.abs(member.hp - before));
     if (member.downed && member.hp > 0) member.downed = false;
     say(events, amount > 0 ? 'good' : 'bad', `${member.name} ${amount > 0 ? 'recovered' : 'took'} ${Math.abs(member.hp - before)} ${amount > 0 ? 'HP' : 'damage'}. HP ${member.hp}/${member.maxHp}.`);
     if (member.hp === 0) {
+        if (!member.downed) tally(state, 'downs');
         member.downed = true;
         say(events, 'bad', `${member.name} is DOWNED.`);
     }
@@ -999,6 +1053,7 @@ export function applyMessage(state, message, index, tags = null) {
         fixes.forEach((fix, n) => applyFix(state, fix, makeRng(hashString(`${index}|fix|${n}`)), events));
         settle(state, makeRng(hashString(`${index}|fixsettle`)), events);
     }
+    if (state.aftermath && state.aftermath.at == null) state.aftermath.at = index;
     if (isAi) state.lastEvents = events;
     return events;
 }

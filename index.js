@@ -4,7 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
@@ -199,6 +199,17 @@ function addStopBattleButton() {
     `;
     button.addEventListener('click', stopBattle);
     menu.appendChild(button);
+
+    const chat = document.createElement('button');
+    chat.id = 'vohad-chat-battles';
+    chat.type = 'button';
+    chat.className = 'flex-container flexGap5';
+    chat.innerHTML = `
+        <i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i>
+        <span>VOHAD: This Chat's Battles</span>
+    `;
+    chat.addEventListener('click', () => openChatBattles().catch((error) => console.error('[VOHAD Companion]', error)));
+    menu.appendChild(chat);
 }
 
 function bindProfileDropdowns(settings) {
@@ -290,7 +301,7 @@ function bindSettingsUI() {
 
     // Master toggle
     bindCheckbox('#vohad_enabled', () => settings.enabled, (v) => { settings.enabled = v; }, evaluateState);
-    document.getElementById('vohad_check')?.addEventListener('click', () => showSetupCheck(getSettings()));
+    document.getElementById('vohad_check')?.addEventListener('click', () => showSetupCheck(getSettings));
 
     // Model Switcher
     bindCheckbox('#vohad_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
@@ -501,7 +512,7 @@ function bindSettingsUI() {
 
 async function init() {
     getSettings();
-    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings()), zone: getWorldZone });
+    initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
     globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();

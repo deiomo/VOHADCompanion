@@ -2007,14 +2007,48 @@ body.vohad-pixel-world .vohad-reply-text {
     line-height: 1.35;
 }
 
-.vohad-check li > span {
+.vohad-check li > span:first-child {
     flex: 0 0 1.2em;
     font-weight: bold;
 }
 
-.vohad-check-ok > span { color: #6c6; }
-.vohad-check-warn > span { color: #e8b13a; }
-.vohad-check-info > span { color: #7ab8ff; }
+.vohad-check-ok > span:first-child { color: #6c6; }
+.vohad-check-warn > span:first-child { color: #e8b13a; }
+.vohad-check-info > span:first-child { color: #7ab8ff; }
+
+.vohad-check .vohad-check-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* "Fix it" buttons under a problem */
+.vohad-check .vohad-check-fixes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.vohad-check .menu_button {
+    width: auto;
+    margin: 0;
+    padding: 3px 10px;
+    white-space: nowrap;
+}
+
+.vohad-check .vohad-check-sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vohad-check .vohad-check-note {
+    margin: 8px 0 0;
+    font-size: 0.9em;
+    opacity: 0.85;
+}
 
 .vohad-check-sum {
     font-weight: bold;
@@ -2155,4 +2189,180 @@ body.vohad-writing.vohad-shrink-always #vohad-hud.is-floating {
 
 .vohad-companion-settings .vohad-dim {
     opacity: 0.5;
+}
+
+/* ---- HUD: labels with a short form for phones ---- */
+#vohad-hud .vohad-short {
+    display: none;
+}
+
+@media (max-width: 700px), (max-height: 560px) {
+    #vohad-hud .vohad-long {
+        display: none;
+    }
+
+    #vohad-hud .vohad-short {
+        display: inline;
+    }
+}
+
+/* ---- HUD: this chat's battles ---- */
+.vohad-hud-chat.is-set {
+    border-color: var(--vohad-pink);
+    color: var(--vohad-pink);
+}
+
+.vohad-chat-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 0 4px;
+    border-top: 3px solid #fff;
+}
+
+.vohad-chat-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+
+.vohad-chat-label {
+    flex: 0 0 10em;
+    letter-spacing: 0.04em;
+}
+
+.vohad-chat-choices {
+    display: flex;
+    flex: 1 1 260px;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+#vohad-hud .vohad-chip {
+    min-height: 28px;
+    padding: 1px 8px;
+    border: 2px solid #555;
+    border-radius: 0;
+    background: #000;
+    color: #ccc;
+    letter-spacing: 0.04em;
+}
+
+#vohad-hud .vohad-chip:hover,
+#vohad-hud .vohad-chip:focus-visible {
+    border-color: #fff;
+    color: #fff;
+}
+
+#vohad-hud .vohad-chip.is-selected {
+    border-color: var(--vohad-yellow);
+    color: var(--vohad-yellow);
+}
+
+#vohad-hud .vohad-chip.is-selected::before {
+    content: '♥ ';
+    color: var(--vohad-heart, #ff2a2a);
+}
+
+/* ---- HUD: after-battle recap ---- */
+.vohad-recap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 3px solid #fff;
+}
+
+.vohad-recap-outcome {
+    font-family: var(--vohad-px-head);
+    font-size: 0.85em;
+    letter-spacing: 0.12em;
+    color: var(--vohad-yellow);
+}
+
+.vohad-recap.is-defeat .vohad-recap-outcome {
+    color: #ff5a5a;
+}
+
+.vohad-recap.is-truce .vohad-recap-outcome,
+.vohad-recap.is-escape .vohad-recap-outcome {
+    color: #fff;
+}
+
+.vohad-recap-loot {
+    color: var(--vohad-yellow);
+}
+
+.vohad-recap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5em, 1fr));
+    gap: 4px;
+}
+
+.vohad-recap-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 2px;
+    border: 2px solid #444;
+}
+
+.vohad-recap-num {
+    font-size: 1.3em;
+    font-variant-numeric: tabular-nums;
+}
+
+.vohad-recap-label {
+    color: #999;
+    font-size: 0.8em;
+    letter-spacing: 0.08em;
+}
+
+.vohad-recap-foes .vohad-recap-label {
+    font-size: 0.9em;
+}
+
+#vohad-hud .vohad-recap-close {
+    align-self: flex-end;
+    min-width: 5em;
+}
+
+@media (max-width: 700px), (max-height: 560px) {
+    .vohad-chat-panel,
+    .vohad-recap {
+        gap: 4px;
+        padding-top: 5px;
+        border-top-width: 2px;
+    }
+
+    .vohad-chat-label {
+        flex-basis: 100%;
+    }
+
+    .vohad-recap-grid {
+        grid-template-columns: repeat(5, 1fr);
+    }
+
+    .vohad-recap-cell {
+        padding: 2px 0;
+    }
+}
+
+/* ---- Popup: this chat's battles (wand menu) ---- */
+.vohad-chat-popup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+}
+
+.vohad-chat-popup h3 {
+    margin: 0;
+}
+
+.vohad-chat-popup-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
