@@ -97,3 +97,34 @@ test('undo removes the replies back to and including your last message, never th
     assert.deepEqual(undoRange([ai, ai]), []);
     assert.deepEqual(undoRange([]), []);
 });
+
+const OLD_DICE = { identifier: '389b7a92-6293-4a86-a0cf-a31f7a7c5fd8', name: 'FIGHT ANYWHERE (DEFAULT)', content: '**Random encounter roll**: {{roll 1d100}}\n* When a random encounter triggers…' };
+const ENCOUNTERS = { identifier: 'vohd-rule-encounters', name: '⚔️ Encounters (frequency in VOHAD Companion)', content: 'Start one only when the engine block says RANDOM ENCOUNTER.' };
+const DOL_OLD = { identifier: 'f76079c5-6547-4540-8bf3-6bb36b51d5e4', name: '🥵Horny Enemies/Degrees of Lewdity mode🥵 ', content: 'theme: {{random::a::b}}' };
+const DOL_NEW = { ...DOL_OLD, content: 'Follow the theme the engine gives.' };
+
+test('encounters: old dice prompts roll twice; the new rule must be on', () => {
+    const doubled = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(OLD_DICE)] });
+    assert.match(warnings(doubled).join(), /rolled twice/);
+    const ruleOff = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(ENCOUNTERS, false)] });
+    assert.match(warnings(ruleOff).join(), /"Encounters" prompt is off/);
+    const good = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(ENCOUNTERS)] });
+    assert.deepEqual(warnings(good), []);
+    assert.ok(good.some((r) => /rolled by the engine/.test(r.text)));
+    const off = checkSetup({ settings: settings({ engine: { enabled: true, encounters: { mode: 'off' } } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(OLD_DICE)] });
+    assert.deepEqual(warnings(off), []);
+});
+
+test('DOL mode: needs no-game-over, and the old prompt rerolls its theme', () => {
+    const old = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_OLD)] });
+    const text = warnings(old).join('\n');
+    assert.match(text, /No game over on party wipe/);
+    assert.match(text, /changes mid-fight/);
+    const ready = checkSetup({
+        settings: settings({ engine: { enabled: true, noGameOver: true, encounters: { mode: 'anywhere', themes: 'Vanilla x5', pickGender: true } } }),
+        mainApi: 'openai',
+        prompts: [on(ENGINE_TAGS), on(ENCOUNTERS), on(DOL_NEW)],
+    });
+    assert.deepEqual(warnings(ready), []);
+    assert.ok(!ready.some((r) => r.level === 'info' && /DOL/.test(r.text)));
+});

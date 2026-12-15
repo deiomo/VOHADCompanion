@@ -2,6 +2,7 @@
 // Pure module (no SillyTavern imports) so it can be tested in Node.
 
 import * as R from './rules.js';
+import { HOLD_REPLIES, rollEncounter } from './encounters.js';
 
 export const TAG_NAMES = [
     'ENCOUNTER', 'OPTIONS', 'FIGHT', 'ACT', 'ITEM', 'SPARE', 'SKIP', 'ATTACK', 'DEFEND', 'END',
@@ -126,6 +127,8 @@ export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, c
         lastEvents: [],
         usesEngine: false,
         noGameOver: Boolean(noGameOver),
+        // Random encounters: story replies since the last fight, and a rolled fight not started yet.
+        encounter: { calm: 99, pending: null },
     };
 }
 
@@ -1000,12 +1003,48 @@ export function applyMessage(state, message, index, tags = null) {
     return events;
 }
 
+// ---------- random encounters ----------
+
+/** Your message outside a fight: roll, unless one is already waiting or the party is resting. */
+function encounterOnUser(state, message, index, rules) {
+    const enc = state.encounter;
+    if (enc.pending || enc.calm < rules.cooldown) return;
+    // Tied to the message (not the reply), so swipes don't reroll; resending does.
+    const rng = makeRng(hashString(`encounter|${index}|${message.send_date ?? message.mes ?? ''}`));
+    const result = rollEncounter(rules, rng);
+    if (!result.hit) return;
+    const { roll, foes, gender, theme } = result;
+    enc.pending = { at: index, roll, foes, gender, theme, anywhere: rules.anywhere, interrupt: rules.interrupt, waited: 0 };
+}
+
+/** After any message: a fight that starts takes the rolled encounter's theme; rests count up. */
+function encounterAfter(state, message, wasFighting) {
+    const enc = state.encounter;
+    if (!wasFighting && state.combat) {
+        if (enc.pending) {
+            if (enc.pending.theme) state.combat.theme = enc.pending.theme;
+            if (enc.pending.gender) state.combat.foeGender = enc.pending.gender;
+            state.combat.random = true;
+            enc.pending = null;
+        }
+        return;
+    }
+    if (wasFighting && !state.combat) {
+        enc.calm = 0;
+        return;
+    }
+    if (state.combat || message.is_user || message.is_system) return;
+    enc.calm++;
+    if (enc.pending && ++enc.pending.waited >= HOLD_REPLIES) enc.pending = null;
+}
+
 /**
  * Rebuilds the state from the whole chat.
  * `battle` maps each message that belongs to a fight to 'reply' (the AI reply that starts,
  * continues or ends it) or 'command' (a player message sent during it), for the battle look.
  * @param {object[]} chat
- * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap}} options
+ * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap, encounters?: object|null}} options
+ *   `encounters`: rules from resolveEncounterRules(), or null for no random encounters
  */
 export function replayChat(chat, options = {}) {
     const state = createState(options);
@@ -1024,7 +1063,9 @@ export function replayChat(chat, options = {}) {
             }
         }
         const fighting = Boolean(state.combat);
+        if (options.encounters && message?.is_user && !fighting && !state.gameOver) encounterOnUser(state, message, index, options.encounters);
         const happened = applyMessage(state, message, index, tags);
+        if (message) encounterAfter(state, message, fighting);
         if (happened.length) events.set(index, happened);
         if (message && !message.is_system) {
             if (message.is_user) {

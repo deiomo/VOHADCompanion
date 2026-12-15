@@ -334,7 +334,13 @@ export function renderHud(state, { enabled, send, collapsed, onToggle, onUndo, w
     const battle = el('div', 'vohad-battle');
     const header = el('div', 'vohad-battle-head');
     const phase = { player: 'PLAYER PHASE', enemy: 'ENEMY TURN', defense: 'DEFENSE' }[combat.phase];
-    header.append(el('span', 'vohad-class', combat.cls), el('span', 'vohad-round', `ROUND ${combat.round} · ${phase}`));
+    const cls = el('span', 'vohad-class', combat.cls);
+    header.append(cls, el('span', 'vohad-round', `ROUND ${combat.round} · ${phase}`));
+    if (combat.theme) {
+        const theme = el('span', 'vohad-theme', `THEME: ${combat.theme}`);
+        theme.title = 'Rolled with this random encounter; the AI keeps it for the whole fight';
+        header.append(theme);
+    }
     battle.append(header);
 
     const enemies = el('div', 'vohad-enemies');

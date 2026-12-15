@@ -2069,3 +2069,20 @@ body.vohad-writing.vohad-shrink-always #vohad-hud > :not(.vohad-hud-top) {
         display: none;
     }
 }
+
+/* The rolled random encounter's theme, on its own line under the battle header */
+.vohad-theme {
+    flex: 1 0 100%;
+    order: 3;
+    overflow: hidden;
+    color: var(--vohad-pink);
+    font-size: 0.85em;
+    letter-spacing: 0.06em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.vohad-battle-head:has(.vohad-theme) {
+    flex-wrap: wrap;
+}

@@ -46,6 +46,24 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - **Keyboard (desktop):** `1`–`9` pick a command, or a choice once a menu is open. The numbers show on the buttons when you have a mouse. Arrow keys move between buttons and `Esc` closes a menu. The number keys also work from the empty chat box, but not in the defense phase, where you're meant to type. Once you've started typing, digits type normally. Turn this off with **Keyboard controls in battle**.
 - Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.
 
+**Random encounters**
+
+With the combat engine on, the extension rolls for random encounters instead of the AI. Set how often under **Random Encounters**:
+
+| Mode | Chance per story reply | Where | Rest after a fight |
+| --- | --- | --- | --- |
+| Normal | 30% | Dangerous places only | 2 story replies |
+| Fight anywhere *(default)* | 30% | Safe places too, may interrupt conversations | 1 story reply |
+| Chaos | 50% | Dangerous places only | none |
+| Custom | you choose | you choose | you choose |
+
+- Your message is rolled once, outside fights. On a hit, the engine block tells the AI `RANDOM ENCOUNTER: start a fight in this reply with 2 enemies…`. On a miss, the AI is told nothing, so story replies don't carry dice rules.
+- If a fight would break a big emotional scene, the AI may hold it for one reply; then it has to start it. (In **Fight anywhere** it may interrupt.)
+- **Safe** and **Dangerous** come from World Trackers when they're on. Otherwise the AI is asked to skip the encounter somewhere safe.
+- Swipes keep the same roll. Deleting and resending your message rolls again.
+- **Encounter themes** (optional): one per line, with `x5` at the end for weight. A theme is rolled once per random encounter. It shows under the battle header and stays in the AI's block until the fight ends. **Pick the foe's gender** adds male or female the same way. The Fancy preset's Horny Enemies / DOL mode uses both; its list is `DOL encounter themes.txt` in the preset repository.
+- Fights that NPCs start for their own reasons don't need a roll and still happen any time.
+
 **Fixing mistakes**
 
 Use `/vohad` in the chat box. Fixes are saved on the latest message.
