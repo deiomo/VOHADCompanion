@@ -18,7 +18,8 @@ const tagCache = new WeakMap();
 export const ENGINE_DEFAULTS = {
     enabled: false,
     baseMaxHp: 20,
-    currency: 'G',
+    // Blank: the AI names the setting's currency (VOHD_SETUP), or it reads as "money".
+    currency: '',
     sendOnClick: true,
     showResults: true,
     battleBox: true,
@@ -390,12 +391,10 @@ async function addFix(fix) {
     refreshEngine();
 }
 
-/** Docks or floats the HUD (the HUD's Float/Dock button and the settings). */
+/** Docks or floats the HUD (its Float/Dock button). */
 export function setHudLayout(mode) {
     engineSettings().hudLayout = mode === 'floating' ? 'floating' : 'docked';
     saveSettingsDebounced();
-    const select = document.getElementById('vohad_engine_layout');
-    if (select) select.value = engineSettings().hudLayout;
     if (isOn() && latest) draw();
 }
 

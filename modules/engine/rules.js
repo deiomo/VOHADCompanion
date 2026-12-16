@@ -12,7 +12,13 @@ export const MAX_COMPANIONS = 3;
 export const KILLS_PER_LV = 3;
 export const HP_PER_LV = 4;
 export const DEFAULT_PC_MAX_HP = 20;
-export const DEFAULT_CURRENCY = 'G';
+// No default currency: the AI names it with VOHD_SETUP in the first reply, or you set one.
+export const DEFAULT_CURRENCY = '';
+
+/** "5 G", or "5 money" while no currency has been named. */
+export function money(amount, currency) {
+    return `${amount} ${currency || 'money'}`;
+}
 
 /**
  * How much enemies grow per LV above 1, by class: max HP and attack damage.

@@ -2,7 +2,7 @@
 // Everything is built with DOM calls and textContent: names come from the AI.
 
 import { activeEnemies, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
-import { statusInfo } from './engine/rules.js';
+import { money, statusInfo } from './engine/rules.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 import { placeHud } from './hudWindow.js';
 
@@ -116,7 +116,7 @@ function renderRecap(state, keyboard) {
     head.append(el('span', 'vohad-round', `${recap.cls} · ${recap.rounds} ${recap.rounds === 1 ? 'ROUND' : 'ROUNDS'}`));
     box.append(head);
     const loot = [];
-    if (after.gold) loot.push(`+${after.gold} ${state.currency}`);
+    if (after.gold) loot.push(`+${money(after.gold, state.currency)}`);
     if (after.drop) loot.push('Something dropped!');
     if (loot.length) box.append(el('div', 'vohad-recap-loot', loot.join(' · ')));
     const grid = el('div', 'vohad-recap-grid');
@@ -207,7 +207,7 @@ function statusChips(entity, isEnemy) {
 
 function summaryLine(state) {
     const pc = state.party[0];
-    return `${pc.name}  HP ${pc.hp}/${pc.maxHp}  ·  LV ${getLv(state)}  ·  ${state.gold} ${state.currency}`;
+    return `${pc.name}  HP ${pc.hp}/${pc.maxHp}  ·  LV ${getLv(state)}  ·  ${money(state.gold, state.currency)}`;
 }
 
 function renderDetails(state, { onContinue = null } = {}) {

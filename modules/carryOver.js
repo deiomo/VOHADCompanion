@@ -4,6 +4,7 @@
 // start from it before reading any message.
 
 import { getContext } from '../../../../extensions.js';
+import { money } from './engine/rules.js';
 import { engineSnapshot, refreshEngine } from './combatEngine.js';
 import { currentWorldSnapshot, refreshWorld } from './worldTrackers.js';
 
@@ -19,7 +20,7 @@ export function describeCarry(engine, world) {
     if (engine) {
         const party = engine.party.map((m) => `${m.name} ${m.hp}/${m.maxHp} HP`).join(', ');
         lines.push(`Party: ${party}`);
-        lines.push(`${engine.kills} kills · ${engine.gold} ${engine.currency}`);
+        lines.push(`${engine.kills} kills · ${money(engine.gold, engine.currency)}`);
         const items = engine.inventory.filter((i) => i.qty > 0);
         lines.push(items.length ? `Items: ${items.map((i) => `${i.name} ×${i.qty}`).join(', ')}` : 'Items: none');
     }

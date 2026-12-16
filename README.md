@@ -3,11 +3,11 @@
 A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (VOHAD)** preset.
 
 ## Features
-- **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss / Climax / Hopes & Dreams fights).
+- **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss, Climax and Battle of Hopes and Dreams fights).
 - **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, and Game Over cues and a floating volume/mute pill.
-- **Cosmetic Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward, also through the battle HUD when ambient overlays are on, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
-- **Combat Engine (new, optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
-- **World Trackers (new, optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
+- **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward, also through the battle HUD when ambient overlays are on, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
+- **Combat Engine (optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
+- **World Trackers (optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
 ## Requirements
 - **SillyTavern 1.19.1 or newer.** Tested on 1.19.1. Older versions are untested.
@@ -18,7 +18,7 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 ## Installation in SillyTavern
 1. Open SillyTavern → **Extensions** (stacked blocks icon) → **Install extension**.
 2. Paste this repository's GitHub URL and click **Save**.
-3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles. Each part of the settings (Model Switcher, Music & SFX, Visual FX, Combat Engine, World Trackers) is a section you can open and close.
+3. Open **Extensions → VOHAD Companion** to configure your Connection Profiles, audio tracks, and visual FX toggles. Each part of the settings (Model Switcher, Battle Music & SFX, Visual FX, Combat Engine, Random Encounters, NSFW Battles, World Trackers) is a section you can open and close.
 4. Click **Check my setup** (or type `/vohad check`). It compares your settings with the selected preset and lists anything that doesn't match. For example: the engine is on but the preset's Engine Tags prompt is off, world trackers are on while the preset's own sheet prompts are still on, a Connection Profile was deleted, or the API isn't Chat Completion.
    - Most problems have a button under them that fixes it, such as **Turn it on**. The list updates as you go.
    - **Fix all** runs every fix that has only one right answer. When there are two (for example: turn NSFW battles on, or turn the Horny Enemies prompt off), you pick.
@@ -27,13 +27,13 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 
 In **Model Switcher**, select your existing SillyTavern profiles from the **Story Profile** and **Combat Profile** dropdowns. Create new profiles in SillyTavern's **API Connections** menu.
 
-Use **Stop / Reset Battle** in the wand menu beside the chat box to stop battle audio and effects and return to the Story profile if Companion switched you to Combat. A new combat marker in a later message can start the effects again.
+Use **VOHAD: Stop / Reset Battle** in the wand menu beside the chat box to end the engine's battle, stop battle audio and effects, and return to the Story profile if Companion switched you to Combat. A new combat marker in a later message can start the effects again.
 
 Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.
 
-Every battle class comes with a default track in the `audio/` folder: `normal_battle.mp3`, `mini_boss.mp3`, `boss.mp3`, `climax_battle.mp3`, and `hopes_and_dreams.mp3`. Tracks loop without a gap, and the Hopes and Dreams track plays its opening once before looping. Replace a track in settings, or clear its field to turn it off. Because saved settings take priority, only new installs get these defaults. If you already have the extension, type the filename into the matching field to use it.
+Every battle class comes with a default track in the `audio/` folder: `normal_battle.mp3`, `mini_boss.mp3`, `boss.mp3`, `climax_battle.mp3`, and `hopes_and_dreams.mp3`. Tracks loop without a gap, and the Battle of Hopes and Dreams track plays its opening once before looping. Replace a track in settings, or clear its field to turn it off. Because saved settings take priority, only new installs get these defaults. If you already have the extension, type the filename into the matching field to use it.
 
-If your browser blocks autoplay, tap **Play Battle Music** in the floating audio controls during a battle.
+During a battle, the floating audio controls mute the music and set the volume. If your browser blocks autoplay, tap **Play Battle Music** there.
 
 ## Combat Engine
 
@@ -42,7 +42,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 **Setup**
 1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The **VOHAD v4 Standalone Basic** preset does not write engine tags.
 2. Open **Extensions → VOHAD Companion → Combat Engine** and tick **Enable combat engine**.
-3. Optional: set the starting max HP and currency name, and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
+3. Optional: set the starting max HP and a currency name (leave it blank and the AI names one in its first reply; until then amounts read as "money"), and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
 
 **How a turn works**
@@ -53,9 +53,9 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - The results appear under each AI message (damage, MERCY gains, items, LV ups, rewards). Engine notes in italics point out tags the engine had to ignore.
 - **After a fight**, the HUD shows a recap until the next reply: VICTORY (or TRUCE, ESCAPED, DEFEATED), rounds, damage dealt and taken, HP healed, items used, times downed, and who was spared, defeated or killed. **OK** closes it. The same recap stays as a line under the reply. It's only for you; the AI isn't sent it.
 - **↶ Undo** in the HUD's top row takes back the last turn: it deletes the last reply and the command before it (after you confirm), puts your command back in the chat box, and the battle returns to that point. It is greyed out while the AI is writing.
-- **Floating HUD (desktop):** press **Float** in the HUD's top row (or set **Battle HUD position** in the engine settings) to make it a window:
+- **Floating HUD (desktop):** press **Float** in the HUD's top row to make it a window:
   - Drag it by its top bar and resize it from the corner grip. On a wide screen it starts beside the chat column, so the chat keeps its full height.
-  - It remembers its spot. Double-click the bar, or use **Reset window position**, to put it back.
+  - It remembers its spot. Double-click the bar, or use **Reset the floating HUD** in the engine settings, to put it back.
   - **Dock** returns it above the chat box.
   - Phones and small windows always keep it docked.
 - While the AI writes, the HUD shrinks to its top row so the reply has room. By default this happens on phones only. **Shrink the battle HUD while the AI writes** in the engine settings can make it always or never shrink.
@@ -68,7 +68,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - **Why that number?** Results with a breakdown have a small **?** after them. Click (or hover) to see the math: the 1d6 roll, attack power, verdict, statuses and the final damage for FIGHT; the verdict's MERCY range, repeat penalty and status bonus for ACT; and how big an enemy attack could be before your defense.
 - **Status explanations:** status chips in the HUD (BURNING, CONFUSED, BOUND…) explain themselves. Hover one, or tap it on a phone, to see what it does in numbers. Statuses the engine doesn't run say that the AI decides what they do.
 - **Your last defenses:** in the defense phase, the HUD shows each targeted member's last two defenses (what they did and how it went), so you can see when you're about to repeat yourself.
-- **Only the rules a reply needs:** the Fancy preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,400 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
+- **Only the rules a reply needs:** the Fancy preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,200 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
 
 **Random encounters**
 
@@ -76,8 +76,8 @@ With the combat engine on, the extension rolls for random encounters instead of 
 
 | Mode | Chance per story reply | Where | Rest after a fight |
 | --- | --- | --- | --- |
-| Normal | 30% | Dangerous places only | 2 story replies |
-| Fight anywhere *(default)* | 30% | Safe places too, may interrupt conversations | 1 story reply |
+| Normal *(default)* | 30% | Dangerous places only | 2 story replies |
+| Fight anywhere | 30% | Safe places too, may interrupt conversations | 1 story reply |
 | Chaos | 50% | Dangerous places only | none |
 | Custom | you choose | you choose | you choose |
 
@@ -110,7 +110,6 @@ These are for the Fancy preset's Horny Enemies / Degrees of Lewdity mode, and ar
 - **Themes:** the mode's 44 themes are built in. Untick any you don't want; "Pervert that fits within context" (the AI picks a kink that suits the scene) keeps its ×28 weight. You can add your own lines with weights too.
 - **Male/female mix:** a slider sets it, from 0% to 100% female.
 - **Prerequisites:** NSFW Battles need Random Encounters on. The preset's Horny Enemies prompt and **No game over on party wipe** must both be on too. **Check my setup** flags anything missing.
-- Fights that NPCs start for their own reasons don't need a roll and still happen any time.
 
 **Fixing mistakes**
 
@@ -129,9 +128,8 @@ Use `/vohad` in the chat box. Fixes are saved on the latest message.
 | `/vohad continue` | Starts a new chat with the party, items and trackers carried over |
 | `/vohad debug` | Copy debug info (below) |
 
-**Stop / Reset Battle** in the wand menu also ends the engine's battle.
 
-**Reporting a bug:** **Copy debug info** (in the settings under Check my setup, in the wand menu, or `/vohad debug`) makes a report to paste into an issue. It includes:
+**Reporting a bug:** **Copy debug info** (in the settings under Check my setup, or `/vohad debug`) makes a report to paste into an issue. It includes:
 - versions, the API, model and preset;
 - the setup check;
 - the engine state and which rules were sent;
@@ -174,6 +172,6 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 
 ## Look
 
-The battle HUD, results and (by default) the scene bar and codex use a retro pixel style: black boxes with white frames, command buttons with small pixel icons, and `* choice` option lists where a red pixel heart marks the command or option you're on. Spareable enemies show in yellow. During a battle the AI's replies sit in a black battle box (in your normal chat font, with the engine results as the box's last section) and your commands shrink to slim ▶ lines (**Battle replies in a battle box** in the engine settings); the background beside the chat fades to black while the chat keeps its colour (**Black backdrop beside the chat during battles** in the visual effects settings). Turn off **Pixel style for the scene bar and codex** in the World Trackers settings to have those follow your SillyTavern theme instead.
+The battle HUD, results and (by default) the scene bar and codex use a retro pixel style: black boxes with white frames, command buttons with small pixel icons, and `* choice` option lists where a red pixel heart marks the command or option you're on. Spareable enemies show in yellow. During a battle the AI's replies sit in a black battle box (in your normal chat font, with the engine results as the box's last section) and your commands shrink to slim ▶ lines (**Battle replies in a battle box** in the engine settings); the background beside the chat fades to black while the chat keeps its colour (**Black backdrop beside the chat during battles** in the Visual FX settings). Turn off **Pixel style for the scene bar and codex** in the World Trackers settings to have those follow your SillyTavern theme instead.
 
 The icons are original. Fonts: [VT323](https://fonts.google.com/specimen/VT323) and [Silkscreen](https://fonts.google.com/specimen/Silkscreen), bundled in `fonts/` under the SIL Open Font License (see `fonts/OFL-*.txt`).

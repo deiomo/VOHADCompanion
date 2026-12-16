@@ -946,7 +946,7 @@ function endCombat(state, outcome, rng, events) {
         aftermath.gold = (rollInt(rng, 1, 10) + rollInt(rng, 1, 10) + 5) * R.REWARD_MULTIPLIER[combat.cls];
         aftermath.drop = rollInt(rng, 1, 100) <= R.ITEM_DROP_CHANCE[combat.cls];
         state.gold += aftermath.gold;
-        say(events, 'good', `YOU WON! Got ${aftermath.gold} ${state.currency}.${aftermath.drop ? ' Something dropped!' : ''}`);
+        say(events, 'good', `YOU WON! Got ${R.money(aftermath.gold, state.currency)}.${aftermath.drop ? ' Something dropped!' : ''}`);
     } else if (outcome === 'reset') {
         say(events, 'info', 'Battle reset.');
     } else if (outcome === 'defeat') {
@@ -1057,11 +1057,11 @@ function doGold(state, data, events) {
     const amount = toInt(data.amount ?? data.value);
     if (!amount) return;
     if (amount < 0 && -amount > state.gold) {
-        say(events, 'warn', `Can't spend ${-amount} ${state.currency}: only ${state.gold} on hand.`);
+        say(events, 'warn', `Can't spend ${R.money(-amount, state.currency)}: only ${state.gold} on hand.`);
         return;
     }
     state.gold += amount;
-    say(events, amount > 0 ? 'good' : 'info', `${amount > 0 ? 'Got' : 'Spent'} ${Math.abs(amount)} ${state.currency} (now ${state.gold}).`);
+    say(events, amount > 0 ? 'good' : 'info', `${amount > 0 ? 'Got' : 'Spent'} ${R.money(Math.abs(amount), state.currency)} (now ${state.gold}).`);
 }
 
 function doHp(state, data, events) {
@@ -1156,7 +1156,7 @@ function applyFix(state, fix, rng, events) {
             const value = toInt(fix.value);
             if (value === null) break;
             state.gold = Math.max(0, value);
-            say(events, 'fix', `${state.currency} set to ${state.gold}.`);
+            say(events, 'fix', `${state.currency || 'Money'} set to ${state.gold}.`);
             break;
         }
         case 'kills': {

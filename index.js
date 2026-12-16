@@ -4,7 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
@@ -198,7 +198,7 @@ function addStopBattleButton() {
     button.className = 'flex-container flexGap5';
     button.innerHTML = `
         <i class="fa-solid fa-circle-stop fa-fw" aria-hidden="true"></i>
-        <span>Stop / Reset Battle</span>
+        <span>VOHAD: Stop / Reset Battle</span>
     `;
     button.addEventListener('click', stopBattle);
     menu.appendChild(button);
@@ -224,17 +224,6 @@ function addStopBattleButton() {
     `;
     carry.addEventListener('click', () => continueInNewChat().catch((error) => console.error('[VOHAD Companion]', error)));
     menu.appendChild(carry);
-
-    const debug = document.createElement('button');
-    debug.id = 'vohad-debug-info';
-    debug.type = 'button';
-    debug.className = 'flex-container flexGap5';
-    debug.innerHTML = `
-        <i class="fa-solid fa-bug fa-fw" aria-hidden="true"></i>
-        <span>VOHAD: Copy Debug Info</span>
-    `;
-    debug.addEventListener('click', () => showDebugInfo(getSettings).catch((error) => console.error('[VOHAD Companion]', error)));
-    menu.appendChild(debug);
 }
 
 function bindProfileDropdowns(settings) {
@@ -349,7 +338,6 @@ function bindSettingsUI() {
 
     // Audio
     bindCheckbox('#vohad_audio_enabled', () => settings.audio.enabled, (v) => { settings.audio.enabled = v; }, evaluateState);
-    bindCheckbox('#vohad_audio_muted', () => settings.audio.muted, (v) => { settings.audio.muted = v; }, () => applyVolumeFromSettings(settings));
 
     const volEl = document.querySelector('#vohad_audio_volume');
     const volLabel = document.querySelector('#vohad_audio_volume_val');
@@ -407,11 +395,6 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
     bindCheckbox('#vohad_engine_choices', () => settings.engine.storyChoices !== false, (v) => { settings.engine.storyChoices = v; }, redrawEngine);
     bindCheckbox('#vohad_engine_trim_rules', () => settings.engine.trimRules !== false, (v) => { settings.engine.trimRules = v; }, () => {});
-    const layoutSelect = document.getElementById('vohad_engine_layout');
-    if (layoutSelect) {
-        layoutSelect.value = settings.engine.hudLayout === 'floating' ? 'floating' : 'docked';
-        layoutSelect.addEventListener('change', () => setHudLayout(layoutSelect.value));
-    }
     document.getElementById('vohad_engine_layout_reset')?.addEventListener('click', () => resetHudWindow());
     const shrinkSelect = document.getElementById('vohad_engine_shrink');
     if (shrinkSelect) {
@@ -423,7 +406,7 @@ function bindSettingsUI() {
         });
     }
     bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
-    bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim() || ENGINE_DEFAULTS.currency; }, evaluateState);
+    bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim(); }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
 
     // Random encounters (stored under the engine's settings)
@@ -546,8 +529,26 @@ function bindSettingsUI() {
     bindCheckbox('#vohad_world_pixel', () => settings.world.pixelStyle, (v) => { settings.world.pixelStyle = v; }, refreshWorld);
 }
 
+/**
+ * 1.16.0 changed two defaults: no preset currency ("G") and Normal random encounters (was
+ * Fight anywhere). Saved settings hold the old defaults, so move them over once. Someone who
+ * picked those on purpose can set them again.
+ */
+function migrateDefaults(settings) {
+    if (settings.defaultsVersion >= 2) return;
+    const engine = settings.engine ?? {};
+    if (engine.currency === 'G') engine.currency = '';
+    if (engine.encounters?.mode === 'anywhere') {
+        engine.encounters.mode = 'normal';
+        engine.encounters.anywhere = false;
+        engine.encounters.cooldown = 2;
+    }
+    settings.defaultsVersion = 2;
+    saveSettingsDebounced();
+}
+
 async function init() {
-    getSettings();
+    migrateDefaults(getSettings());
     initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone, continueChat: continueInNewChat, debug: () => showDebugInfo(getSettings) });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat), npcInfo: engineNpcInfo });
     globalThis.vohadInterceptor = vohadInterceptor;
