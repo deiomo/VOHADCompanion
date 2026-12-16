@@ -253,7 +253,7 @@ function ensureAudioPill(settings, onSettingsChange) {
     pillEl.className = 'vohad-audio-pill hidden';
     pillEl.innerHTML = `
         <button type="button" class="vohad-pill-play" hidden>Play Battle Music</button>
-        <button type="button" class="vohad-pill-mute" title="Mute / Unmute Battle Audio">🔊</button>
+        <button type="button" class="vohad-pill-mute" title="Mute or unmute battle music">🔊</button>
         <input type="range" class="vohad-pill-vol" min="0" max="1" step="0.05" value="${settings.audio.volume}">
     `;
 

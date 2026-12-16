@@ -32,7 +32,7 @@ test('modes match the old preset prompts, and off is off', () => {
     const { chance, anywhere, cooldown, interrupt } = resolveEncounterRules({ mode: 'normal' });
     assert.deepEqual({ chance, anywhere, cooldown, interrupt }, { chance: 30, anywhere: false, cooldown: 2, interrupt: false });
     assert.equal(resolveEncounterRules({ mode: 'chaos' }).chance, 50);
-    assert.equal(resolveEncounterRules({}).anywhere, true); // default: fight anywhere
+    assert.equal(resolveEncounterRules({}).anywhere, false); // default: Normal, dangerous places only
     assert.equal(resolveEncounterRules({ mode: 'custom', chance: 250 }).chance, 100);
 });
 

@@ -1,7 +1,7 @@
 // Turns the engine state into the short block the AI reads before every reply.
 
 import { activeEnemies, canAttack, currentActor, findMember, getLv, waitingMembers, wildAttack } from './core.js';
-import { lvAtmosphere } from './rules.js';
+import { lvAtmosphere, money } from './rules.js';
 import { encounterLines } from './encounters.js';
 
 function statusText(entity) {
@@ -99,7 +99,7 @@ function jobLines(state, playerMessage, encounter) {
         const after = state.aftermath;
         if (after) {
             const label = { victory: 'VICTORY', escape: 'ESCAPE', truce: 'TRUCE', defeat: 'DEFEAT (the party was overwhelmed; no game over)' }[after.outcome] ?? after.outcome;
-            lines.push(`The last battle just ended: ${label}.${after.gold ? ` The engine already added ${after.gold} ${state.currency}.` : ''} Narrate the aftermath briefly.`);
+            lines.push(`The last battle just ended: ${label}.${after.gold ? ` The engine already added ${money(after.gold, state.currency)}.` : ''} Narrate the aftermath briefly.`);
             if (after.drop) lines.push('An item dropped: invent one fitting item and add it with `VOHD_GIVE`.');
         }
         if (encounter) lines.push(...encounterLines(state.encounter?.pending, encounter.zone));
@@ -160,7 +160,7 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
     const [pc, ...companions] = state.party;
     const lines = [
         '[VOHAD ENGINE: the true game state. Its numbers are final: never contradict, invent or restate them.]',
-        `PC: ${memberLine(pc)} | LV ${lv} (${state.kills} kills, atmosphere: ${lvAtmosphere(lv)}) | ${state.gold} ${state.currency}`,
+        `PC: ${memberLine(pc)} | LV ${lv} (${state.kills} kills, atmosphere: ${lvAtmosphere(lv)}) | ${money(state.gold, state.currency)}${state.currency ? '' : ' (no currency name yet: name one with `VOHD_SETUP`)'}`,
         `Party: ${companions.length ? companions.map(memberLine).join('; ') : 'none'}`,
         `Inventory: ${state.inventory.length ? state.inventory.map(itemLine).join('; ') : 'empty'}`,
     ];
