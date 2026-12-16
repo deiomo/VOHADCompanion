@@ -6,6 +6,6 @@
     "js": "index.js",
     "css": "style.css",
     "author": "deiomo",
-    "version": "1.15.3",
+    "version": "1.15.4",
     "generate_interceptor": "vohadInterceptor"
 }

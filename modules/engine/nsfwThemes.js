@@ -1,8 +1,17 @@
 // Built-in themes for NSFW battles (the Fancy preset's Horny Enemies / Degrees of Lewdity
 // mode). Used only when "NSFW battles" is turned on; each can be unticked in the settings.
-// "Vanilla" keeps its old weight, so about two in five random encounters have no set theme.
+// The catch-all theme keeps the old "Vanilla" weight, so about two in five random encounters
+// leave the kink to the AI.
 
-export const VANILLA_THEME = 'Vanilla / whatever you feel fits within context';
+export const VANILLA_THEME = 'Pervert that fits within context';
+
+/** Theme texts that were renamed: old text → new, so a theme unticked under its old name stays off. */
+export const RENAMED_NSFW_THEMES = { 'Vanilla / whatever you feel fits within context': VANILLA_THEME };
+
+/** The unticked-theme list with renamed themes under their current text. */
+export function migrateNsfwOff(off) {
+    return [...new Set((Array.isArray(off) ? off : []).map((text) => RENAMED_NSFW_THEMES[text] ?? text))];
+}
 
 export const NSFW_THEMES = [
     { text: 'public masturbation', weight: 1 },
@@ -48,5 +57,5 @@ export const NSFW_THEMES = [
     { text: 'frottage / grinding', weight: 1 },
     { text: 'thighjob / paizuri', weight: 1 },
     { text: 'invisible hands', weight: 1 },
-    { text: 'Vanilla / whatever you feel fits within context', weight: 28 },
+    { text: VANILLA_THEME, weight: 28 },
 ];

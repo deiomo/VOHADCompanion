@@ -2,7 +2,7 @@
 // the number of foes and an optional theme and gender are picked here, and the AI is only
 // told to start a fight when the roll hits. Pure (no SillyTavern imports), so it's tested.
 
-import { NSFW_THEMES } from './nsfwThemes.js';
+import { NSFW_THEMES, migrateNsfwOff } from './nsfwThemes.js';
 
 /** The presets' old frequency prompts, as modes. `cooldown` counts story replies after a fight. */
 export const ENCOUNTER_MODES = {
@@ -30,7 +30,7 @@ export const NSFW_DEFAULTS = {
 
 /** The themes NSFW battles roll from: built-ins still ticked, then your own. */
 export function nsfwThemeList(nsfw) {
-    const off = new Set(Array.isArray(nsfw?.off) ? nsfw.off : []);
+    const off = new Set(migrateNsfwOff(nsfw?.off));
     return [...NSFW_THEMES.filter((theme) => !off.has(theme.text)), ...parseWeightedList(nsfw?.mine)];
 }
 
