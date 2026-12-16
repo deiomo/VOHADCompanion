@@ -1,8 +1,10 @@
 export const DEFAULT_VISUAL_THEME = 'undertale';
 export const VISUAL_THEMES = {
     [DEFAULT_VISUAL_THEME]: 'Undertale (default)',
-    starfall: 'Starfall',
+    duskfall: 'Duskfall',
 };
+// Old theme ids that live on in saved settings.
+const RENAMED_THEMES = { starfall: 'duskfall' };
 
 const ENCOUNTER_MS = 1300;
 const DEFENSE_MS = 650;
@@ -23,6 +25,7 @@ let ambientKey = null;
 const timers = {};
 
 export function resolveVisualTheme(theme) {
+    if (typeof theme === 'string' && Object.hasOwn(RENAMED_THEMES, theme)) return RENAMED_THEMES[theme];
     return typeof theme === 'string' && Object.hasOwn(VISUAL_THEMES, theme) ? theme : DEFAULT_VISUAL_THEME;
 }
 
