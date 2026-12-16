@@ -23,13 +23,26 @@
 
 .vohad-audio-source {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px 6px;
 }
 
 .vohad-audio-source .text_pole {
-    flex: 1;
+    flex: 1 1 100%;
     min-width: 0;
+    margin: 0;
+}
+
+.vohad-audio-source .menu_button {
+    flex: 1;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.vohad-audio-source .menu_button:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .vohad-upload-status {
@@ -422,8 +435,17 @@ body[data-vohad-theme="undertale"]:not([data-vohad-class="BATTLE OF HOPES AND DR
     color: #ffde3b;
     text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 0 0 40px rgba(255, 222, 59, 0.8);
 }
-.vohad-fx-result.active[data-kind="victory"] .vohad-fx-banner {
+.vohad-fx-result.active:not([data-kind="gameover"]) .vohad-fx-banner {
     animation: vohad-banner 2.2s cubic-bezier(.2, 1.4, .4, 1) forwards;
+}
+.vohad-fx-result[data-kind="escape"] { --vohad-outcome-color: #80dfff; }
+.vohad-fx-result[data-kind="truce"] { --vohad-outcome-color: #93ffbd; }
+.vohad-fx-result:is([data-kind="escape"], [data-kind="truce"]) .vohad-fx-banner {
+    color: var(--vohad-outcome-color);
+    text-shadow: 0 2px 4px #000, 0 0 30px currentColor;
+}
+.vohad-fx-result:is([data-kind="escape"], [data-kind="truce"]) .vohad-fx-result-burst i {
+    background: var(--vohad-outcome-color);
 }
 @keyframes vohad-banner {
     0% { opacity: 0; transform: scale(2.6); }
@@ -438,7 +460,7 @@ body[data-vohad-theme="undertale"]:not([data-vohad-class="BATTLE OF HOPES AND DR
     background: #ffde3b;
 }
 .vohad-fx-result-burst i:nth-child(3n) { background: #fff; }
-.vohad-fx-result.active[data-kind="victory"] .vohad-fx-result-burst i {
+.vohad-fx-result.active:not([data-kind="gameover"]) .vohad-fx-result-burst i {
     animation: vohad-confetti 1.6s cubic-bezier(.1, .8, .3, 1) calc(0.1s + var(--delay)) forwards;
 }
 @keyframes vohad-confetti {

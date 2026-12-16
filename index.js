@@ -2,25 +2,17 @@ import { eventSource, event_types, saveSettingsDebounced } from '../../../../scr
 import { extension_settings, getContext } from '../../../extensions.js';
 import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
-import { bindAudioUpload } from './modules/audioUpload.js';
+import { bindAudioSource } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
 import { NSFW_THEMES, VANILLA_THEME, migrateNsfwOff } from './modules/engine/nsfwThemes.js';
-import { isSystemMessage } from './modules/engine/text.js';
+import { IDLE_STATE, parseCombatState } from './modules/combatState.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
 const EXTENSION_NAME = 'vohad-companion';
-
-const BATTLE_CLASSES = [
-    'NORMAL BATTLE',
-    'MINI-BOSS',
-    'BOSS',
-    'CLIMAX BATTLE',
-    'BATTLE OF HOPES AND DREAMS',
-];
 
 const DEFAULT_SETTINGS = {
     enabled: true,
@@ -45,6 +37,8 @@ const DEFAULT_SETTINGS = {
         cues: {
             encounter: '',
             victory: '',
+            escape: '',
+            truce: '',
             gameOver: '',
         },
     },
@@ -59,14 +53,6 @@ const DEFAULT_SETTINGS = {
     },
     engine: { ...ENGINE_DEFAULTS },
     world: { ...WORLD_DEFAULTS },
-};
-
-const IDLE_STATE = {
-    inCombat: false,
-    isDefense: false,
-    isResult: false,
-    isGameOver: false,
-    battleClass: null,
 };
 
 let currentState = IDLE_STATE;
@@ -92,54 +78,25 @@ function getSettings() {
     return Object.assign(settings, mergeDefaults(settings, DEFAULT_SETTINGS));
 }
 
-function parseCombatStateFromChat() {
-    const { chat } = getContext();
-    let combatState = null;
-
-    for (let index = (chat?.length ?? 0) - 1; index >= 0; index--) {
-        const message = chat[index];
-        if (stoppedMessages.has(message)) break;
-        if (!message?.mes || message.is_user || isSystemMessage(message)) continue;
-
-        const text = message.mes;
-        const isResult = /<!--\s*VOHD_RESULT_START\s*-->/i.test(text);
-        const isGameOver = /<!--\s*game_over\s*-->/i.test(text);
-        if (isResult || isGameOver) {
-            return combatState ?? { ...IDLE_STATE, isResult, isGameOver };
-        }
-
-        const isDefense = /<!--\s*VOHD_DEFENSE_START\s*-->/i.test(text);
-        if (!isDefense && !/<!--\s*VOHD_PLAYER_START\s*-->/i.test(text)) continue;
-
-        // Keep the newest phase, looking farther back only if its class is missing.
-        combatState ??= {
-            ...IDLE_STATE, inCombat: true, isDefense, battleClass: 'NORMAL BATTLE',
-        };
-        const battleClass = text.match(/\[CLASS\]\s*\r?\n\s*([^\r\n]+)/i)?.[1].trim().toUpperCase();
-        if (BATTLE_CLASSES.includes(battleClass)) {
-            return { ...combatState, battleClass };
-        }
+function refreshAudio(settings, prevState = currentState) {
+    try {
+        updateAudioForState(currentState, prevState, settings, () => saveSettingsDebounced());
+    } catch (error) {
+        console.error('[VOHAD Companion] Could not update battle audio.', error);
     }
-
-    return combatState ?? IDLE_STATE;
 }
 
 async function applyState(nextState, prevState = currentState) {
     const settings = getSettings();
     currentState = nextState;
-
-    try {
-        updateAudioForState(nextState, prevState, settings, () => saveSettingsDebounced());
-    } catch (error) {
-        console.error('[VOHAD Companion] Could not update battle audio.', error);
-    }
+    refreshAudio(settings, prevState);
     updateVisualFxForState(nextState, prevState, settings);
     await updateProfileForState(nextState, settings);
 }
 
 /** The engine's state when it is running this chat, else the preset's combat markers. */
 function readCombatState() {
-    return refreshEngine() ?? parseCombatStateFromChat();
+    return refreshEngine() ?? parseCombatState(getContext().chat, stoppedMessages);
 }
 
 async function evaluateState() {
@@ -339,34 +296,32 @@ function bindSettingsUI() {
     // Audio
     bindCheckbox('#vohad_audio_enabled', () => settings.audio.enabled, (v) => { settings.audio.enabled = v; }, evaluateState);
 
-    const volEl = document.querySelector('#vohad_audio_volume');
-    const volLabel = document.querySelector('#vohad_audio_volume_val');
-    if (volEl) {
-        volEl.value = String(settings.audio.volume);
-        if (volLabel) volLabel.textContent = `${Math.round(settings.audio.volume * 100)}%`;
-        volEl.addEventListener('input', () => {
-            settings.audio.volume = parseFloat(volEl.value);
-            if (volLabel) volLabel.textContent = `${Math.round(settings.audio.volume * 100)}%`;
-            applyVolumeFromSettings(settings);
-            saveSettingsDebounced();
-        });
-    }
-
-    document.querySelectorAll('.vohad-track-input').forEach((input) => {
-        const cls = input.dataset.class;
-        input.value = settings.audio.tracks[cls] || '';
-        input.addEventListener('input', () => {
-            settings.audio.tracks[cls] = input.value;
-            saveSettingsDebounced();
-        });
+    applyVolumeFromSettings(settings);
+    const volume = document.getElementById('vohad_audio_volume');
+    volume.addEventListener('input', () => {
+        settings.audio.volume = Number(volume.value);
+        if (settings.audio.volume > 0) settings.audio.muted = false;
+        applyVolumeFromSettings(settings);
+        saveSettingsDebounced();
     });
 
-    bindInput('#vohad_cue_encounter', () => settings.audio.cues.encounter, (v) => { settings.audio.cues.encounter = v; });
-    bindInput('#vohad_cue_victory', () => settings.audio.cues.victory, (v) => { settings.audio.cues.victory = v; });
-    bindInput('#vohad_cue_gameover', () => settings.audio.cues.gameOver, (v) => { settings.audio.cues.gameOver = v; });
-
-    document.querySelectorAll('.vohad-track-input').forEach((input) => bindAudioUpload(input, evaluateState));
-    document.querySelectorAll('.vohad-cue-input').forEach((input) => bindAudioUpload(input));
+    document.querySelectorAll('.vohad-track-input, .vohad-cue-input').forEach((input) => {
+        const battleClass = input.dataset.class;
+        const group = battleClass ? 'tracks' : 'cues';
+        const key = battleClass ?? input.dataset.cue;
+        input.value = settings.audio[group][key] ?? '';
+        input.addEventListener('input', () => {
+            settings.audio[group][key] = input.value;
+            saveSettingsDebounced();
+        });
+        if (battleClass) {
+            // Only load a typed URL once the edit is committed.
+            input.addEventListener('change', () => {
+                if (currentState.battleClass === battleClass) refreshAudio(settings);
+            });
+        }
+        bindAudioSource(input, settings, DEFAULT_SETTINGS.audio.tracks[battleClass]);
+    });
 
     // Visual FX
     bindCheckbox('#vohad_fx_enabled', () => settings.visualFx.enabled, (v) => { settings.visualFx.enabled = v; }, evaluateState);
@@ -574,7 +529,7 @@ async function init() {
     eventSource.on(event_types.MESSAGE_DELETED, restoreState);
     eventSource.on(event_types.CHAT_CHANGED, handleChatChanged);
     if (event_types.CHAT_COMPLETION_PROMPT_READY) eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, gateRulePrompts);
-    eventSource.on(event_types.MESSAGE_EDITED, evaluateState);
+    eventSource.on(event_types.MESSAGE_EDITED, restoreState);
     eventSource.on(event_types.MESSAGE_SWIPE_DELETED, evaluateState);
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, evaluateState);
     eventSource.on(event_types.USER_MESSAGE_RENDERED, redrawEngine);

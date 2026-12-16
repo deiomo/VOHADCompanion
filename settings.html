@@ -71,40 +71,48 @@
                     <label for="vohad_audio_volume">Volume (<span id="vohad_audio_volume_val">50%</span>)</label>
                     <input id="vohad_audio_volume" type="range" min="0" max="1" step="0.05" />
                 </div>
-                <p class="vohad-sublabel">Upload audio files up to 50 MB, paste a URL, or enter a filename from <code>audio/</code>.</p>
+                <p class="vohad-sublabel">Upload audio files up to 50 MB, paste a URL, or enter a filename from <code>audio/</code>. Preview plays up to 12 seconds. Clear a field for silence or use Default to restore a bundled track.</p>
                 <div class="vohad-sublabel">Battle music</div>
                 <div class="vohad-field-row">
                     <label for="vohad_track_normal">Normal Battle</label>
-                    <input id="vohad_track_normal" type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="normal.mp3 or https://..." />
+                    <input id="vohad_track_normal" type="text" class="text_pole vohad-track-input" data-class="NORMAL BATTLE" placeholder="Silent" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_track_miniboss">Mini-Boss</label>
-                    <input id="vohad_track_miniboss" type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="miniboss.mp3 or https://..." />
+                    <input id="vohad_track_miniboss" type="text" class="text_pole vohad-track-input" data-class="MINI-BOSS" placeholder="Silent" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_track_boss">Boss</label>
-                    <input id="vohad_track_boss" type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="boss.mp3 or https://..." />
+                    <input id="vohad_track_boss" type="text" class="text_pole vohad-track-input" data-class="BOSS" placeholder="Silent" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_track_climax">Climax Battle</label>
-                    <input id="vohad_track_climax" type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="climax.mp3 or https://..." />
+                    <input id="vohad_track_climax" type="text" class="text_pole vohad-track-input" data-class="CLIMAX BATTLE" placeholder="Silent" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_track_hopes">Battle of Hopes and Dreams</label>
-                    <input id="vohad_track_hopes" type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="hopes.mp3 or https://..." />
+                    <input id="vohad_track_hopes" type="text" class="text_pole vohad-track-input" data-class="BATTLE OF HOPES AND DREAMS" placeholder="Silent" />
                 </div>
                 <div class="vohad-sublabel">Sound effects</div>
                 <div class="vohad-field-row">
                     <label for="vohad_cue_encounter">Encounter</label>
-                    <input id="vohad_cue_encounter" type="text" class="text_pole vohad-cue-input" placeholder="encounter.mp3" />
+                    <input id="vohad_cue_encounter" data-cue="encounter" type="text" class="text_pole vohad-cue-input" placeholder="encounter.mp3" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_cue_victory">Victory</label>
-                    <input id="vohad_cue_victory" type="text" class="text_pole vohad-cue-input" placeholder="victory.mp3" />
+                    <input id="vohad_cue_victory" data-cue="victory" type="text" class="text_pole vohad-cue-input" placeholder="victory.mp3" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_cue_escape">Escape</label>
+                    <input id="vohad_cue_escape" data-cue="escape" type="text" class="text_pole vohad-cue-input" placeholder="escape.mp3" />
+                </div>
+                <div class="vohad-field-row">
+                    <label for="vohad_cue_truce">Truce</label>
+                    <input id="vohad_cue_truce" data-cue="truce" type="text" class="text_pole vohad-cue-input" placeholder="truce.mp3" />
                 </div>
                 <div class="vohad-field-row">
                     <label for="vohad_cue_gameover">Game Over</label>
-                    <input id="vohad_cue_gameover" type="text" class="text_pole vohad-cue-input" placeholder="gameover.mp3" />
+                    <input id="vohad_cue_gameover" data-cue="gameOver" type="text" class="text_pole vohad-cue-input" placeholder="gameover.mp3" />
                 </div>
                 </div>
             </div>
@@ -140,7 +148,7 @@
                 </label>
                 <label class="checkbox_label">
                     <input id="vohad_fx_result" type="checkbox" />
-                    <span>Victory and game over effects</span>
+                    <span>Battle result effects</span>
                 </label>
                 </div>
             </div>

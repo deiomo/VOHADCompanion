@@ -50,7 +50,7 @@ function ensureOverlayRoot() {
         <div class="vohad-fx-result">
             <div class="vohad-fx-result-burst"></div>
             <div class="vohad-fx-break"><span>❤&#xFE0E;</span><span>❤&#xFE0E;</span></div>
-            <div class="vohad-fx-banner">Victory</div>
+            <div class="vohad-fx-banner"></div>
         </div>
     `;
     document.body.appendChild(overlayRoot);
@@ -113,6 +113,8 @@ function triggerResult(kind) {
     const root = ensureOverlayRoot();
     const resultEl = root.querySelector('.vohad-fx-result');
     resultEl.dataset.kind = kind;
+    const labels = { victory: 'Victory', escape: 'Escaped', truce: 'Truce' };
+    resultEl.querySelector('.vohad-fx-banner').textContent = labels[kind] ?? '';
     fillParticles(root.querySelector('.vohad-fx-result-burst'), kind === 'victory' ? 28 : 12, burstVars(20, 44));
     playEffect(resultEl, 'result', RESULT_MS);
 }
@@ -205,10 +207,8 @@ export function updateVisualFxForState(state, prevState, settings) {
         document.body.classList.remove('vohad-gameover-dim');
         syncAmbientParticles(fx.ambientOverlays ? battleClass : null);
 
-        if (!prevState.inCombat) {
-            stopResult();
-            if (fx.encounterFlash) triggerEncounter();
-        }
+        stopResult();
+        if (!prevState.inCombat && fx.encounterFlash) triggerEncounter();
 
         if (state.isDefense && !prevState.isDefense && fx.defenseShake) {
             triggerDefense();
@@ -221,7 +221,7 @@ export function updateVisualFxForState(state, prevState, settings) {
 
         if (prevState.inCombat && fx.resultEffects !== false) {
             if (state.isGameOver) triggerResult('gameover');
-            else if (state.isResult) triggerResult('victory');
+            else if (state.isResult) triggerResult(state.outcome);
         }
     }
 }
