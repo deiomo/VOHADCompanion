@@ -130,7 +130,21 @@ export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, c
         noGameOver: Boolean(noGameOver),
         // Random encounters: story replies since the last fight, and a rolled fight not started yet.
         encounter: { calm: 99, pending: null },
+        // Names for the World Trackers' NPC tiers: everyone who ever joined, and random-encounter foes.
+        npcLog: { party: [], foes: [] },
     };
+}
+
+const NPC_LOG_MAX = 100;
+
+/** Adds a name to one of the npcLog lists (once, newest last, capped). */
+function logNpc(state, list, name) {
+    const log = state.npcLog?.[list];
+    if (!log || !name) return;
+    const at = log.findIndex((n) => norm(n) === norm(name));
+    if (at >= 0) log.splice(at, 1);
+    log.push(name);
+    if (log.length > NPC_LOG_MAX) log.splice(0, log.length - NPC_LOG_MAX);
 }
 
 // ---------- carrying a campaign into a new chat ----------
@@ -182,6 +196,7 @@ function applyCarry(state, carry) {
         const member = makeMember(name, 1);
         sizeUp(member, raw);
         state.party.push(member);
+        logNpc(state, 'party', name);
     }
     const items = Array.isArray(carry.inventory) ? carry.inventory : [];
     for (const raw of items.slice(0, 100)) {
@@ -377,6 +392,7 @@ function startOrJoinEncounter(state, data, rng, events) {
         if (findEnemy(state.combat, name) && norm(findEnemy(state.combat, name).name) === norm(name)) continue;
         const maxHp = enemyMaxHp(state, state.combat.cls, entry, rng);
         state.combat.enemies.push({ name, hp: maxHp, maxHp, mercy: 0, statuses: {}, state: 'active' });
+        if (state.combat.random) logNpc(state, 'foes', name);
         say(events, 'info', `${name} appears (HP ${maxHp}).`);
     }
     if (data.env && typeof data.env === 'object' && !Array.isArray(data.env)) setEnv(state, data.env);
@@ -1088,6 +1104,7 @@ function doJoin(state, data, events) {
     const pcMax = state.party[0].maxHp;
     const maxHp = clamp(toInt(data.maxHp ?? data.hp) ?? Math.round(pcMax * 0.9), 8, Math.round(pcMax * 1.5));
     state.party.push(makeMember(name, maxHp));
+    logNpc(state, 'party', name);
     say(events, 'good', `${name} joined the party (HP ${maxHp}).`);
 }
 
@@ -1340,6 +1357,7 @@ function encounterAfter(state, message, wasFighting, answered = null) {
             if (enc.pending.theme) state.combat.theme = enc.pending.theme;
             if (enc.pending.gender) state.combat.foeGender = enc.pending.gender;
             state.combat.random = true;
+            for (const enemy of state.combat.enemies) logNpc(state, 'foes', enemy.name);
         }
         enc.pending = null;
         return;

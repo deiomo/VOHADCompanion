@@ -3,6 +3,7 @@
 
 import { getContext } from '../../../../extensions.js';
 import { LOCATION_FIELDS, NEWS_FIELDS, NPC_FIELDS } from './trackers/core.js';
+import { nameKey } from './engine/text.js';
 
 const BAR_ID = 'vohad-world';
 
@@ -142,12 +143,42 @@ const FIELD_LABELS = {
     alife: 'A-LIFE', ooc: 'OOC', colour: 'COLOUR',
 };
 
-function entryDetails(entry, fields) {
+const WHY_TEXT = {
+    pinned: 'you pinned them',
+    party: 'joined the party',
+    recurring: 'seen in 3+ scenes',
+    'story thread': 'part of an A-Life goal or relation',
+    'story AI': 'the tracker AI called them major',
+};
+
+/** "Major · joined the party" and the pin buttons for an NPC. */
+function tierRow(npc, pinned, onPin) {
+    const row = el('div', 'vohad-codex-tier');
+    const major = npc.major !== false;
+    const why = pinned ? 'pinned by you' : (WHY_TEXT[npc.majorWhy] ?? (major ? '' : 'met in passing'));
+    row.append(el('span', `vohad-codex-badge ${major ? 'is-major' : 'is-minor'}`, major ? 'MAJOR' : 'MINOR'));
+    if (why) row.append(el('span', 'vohad-muted', why));
+    if (!onPin) return row;
+    const pin = (tier) => () => onPin(npc, tier);
+    if (pinned) {
+        row.append(button('Unpin', 'vohad-world-btn vohad-codex-pin', pin(null), 'Let the story decide this NPC\'s tier again'));
+    } else {
+        const other = major ? 'minor' : 'major';
+        row.append(button(`Pin as ${other}`, 'vohad-world-btn vohad-codex-pin', pin(other), other === 'major'
+            ? 'Always treat this NPC as major: their notes stay in view and they are never dropped'
+            : 'Treat this NPC as minor: a one-line note, and only listed while recent'));
+        if (major) row.append(button('Pin as major', 'vohad-world-btn vohad-codex-pin', pin('major'), 'Keep this NPC major whatever happens'));
+    }
+    return row;
+}
+
+function entryDetails(entry, fields, tier = null) {
     const box = el('div', 'vohad-codex-details');
     const title = el('div', 'vohad-codex-title', entry.name);
     if (entry.colour) title.style.borderLeftColor = entry.colour;
     box.append(title);
     if (entry.nickname) box.append(el('div', 'vohad-codex-sub', `"${entry.nickname}"`));
+    if (tier) box.append(tier);
     for (const key of fields) {
         if (['name', 'nickname', 'colour'].includes(key) || !entry[key]) continue;
         box.append(field(FIELD_LABELS[key] ?? key.toUpperCase(), entry[key]));
@@ -155,8 +186,13 @@ function entryDetails(entry, fields) {
     return box;
 }
 
-/** Opens the codex popup with NPCs, locations and news, newest first. */
-export function openCodex(world) {
+/**
+ * Opens the codex popup with NPCs (major ones first), locations and news, newest first.
+ * @param {{getPins?: () => object, onPin?: (npc: object, tier: string|null) => object}} [options]
+ *   onPin pins an NPC (null unpins) and returns the recomputed world.
+ */
+export function openCodex(initialWorld, { getPins = () => ({}), onPin = null } = {}) {
+    let world = initialWorld;
     const root = el('div', 'vohad-codex');
     const state = { tab: 'npcs', query: '', selected: null };
     const tabRow = el('div', 'vohad-codex-tabs');
@@ -186,10 +222,18 @@ export function openCodex(world) {
         }));
         const tab = TABS.find((t) => t.key === state.tab);
         const query = state.query.toLowerCase();
-        const entries = [...world[tab.key]].reverse()
+        const matches = [...world[tab.key]].reverse()
             .filter((entry) => !query || Object.values(entry).some((value) => String(value).toLowerCase().includes(query)));
+        const npcs = tab.key === 'npcs';
+        const majors = npcs ? matches.filter((entry) => entry.major !== false) : matches;
+        const minors = npcs ? matches.filter((entry) => entry.major === false) : [];
+        const entries = [...majors, ...minors];
+        // After a pin the world is rebuilt: keep the same NPC selected by name.
+        if (state.selected && !entries.includes(state.selected)) {
+            state.selected = entries.find((entry) => entry.name === state.selected.name) ?? null;
+        }
         if (!entries.includes(state.selected)) state.selected = entries[0] ?? null;
-        list.replaceChildren(...entries.map((entry) => {
+        const item = (entry) => {
             const label = entry.type ? `${entry.name} · ${entry.type}` : entry.name;
             const node = button(label, 'vohad-codex-item', () => {
                 state.selected = entry;
@@ -199,10 +243,29 @@ export function openCodex(world) {
             node.setAttribute('aria-selected', String(entry === state.selected));
             if (entry === state.selected) node.classList.add('is-selected');
             if (entry.colour) node.style.borderLeftColor = entry.colour;
+            if (npcs && entry.major === false) node.classList.add('is-minor');
             return node;
-        }));
+        };
+        const nodes = [];
+        // Headings only when both groups have someone in them.
+        if (majors.length && minors.length) nodes.push(el('div', 'vohad-world-heading vohad-codex-group', 'MAJOR'));
+        nodes.push(...majors.map(item));
+        if (majors.length && minors.length) nodes.push(el('div', 'vohad-world-heading vohad-codex-group', 'MINOR'));
+        nodes.push(...minors.map(item));
+        list.replaceChildren(...nodes);
+        // A pin can move the NPC to the other group: keep it in view.
+        list.querySelector('.vohad-codex-item.is-selected')?.scrollIntoView?.({ block: 'nearest' });
         if (!entries.length) list.append(el('div', 'vohad-muted', query ? 'No matches.' : 'Nothing tracked yet.'));
-        details.replaceChildren(state.selected ? entryDetails(state.selected, tab.fields) : el('div', 'vohad-muted', ''));
+        let tier = null;
+        if (npcs && state.selected && state.selected.major !== undefined) {
+            const pins = getPins() ?? {};
+            const pinned = [state.selected.name, state.selected.nickname].some((label) => label && pins[nameKey(label)]);
+            tier = tierRow(state.selected, pinned, onPin && ((npc, value) => {
+                world = onPin(npc, value) ?? world;
+                draw();
+            }));
+        }
+        details.replaceChildren(state.selected ? entryDetails(state.selected, tab.fields, tier) : el('div', 'vohad-muted', ''));
     };
     search.addEventListener('input', () => {
         state.query = search.value.trim();

@@ -185,6 +185,18 @@ export function engineDebug() {
 }
 
 /**
+ * Names the World Trackers use to rank NPCs: everyone in or ever in the party, and the
+ * random-encounter foes. Null when the engine is off.
+ */
+export function engineNpcInfo() {
+    if (!isOn()) return null;
+    // Always the open chat: `latest` can still hold the last chat's state right after a switch.
+    const { state } = computeEngine();
+    const log = state.npcLog ?? { party: [], foes: [] };
+    return { party: [...new Set([...state.party.map((m) => m.name), ...log.party])], foes: [...log.foes] };
+}
+
+/**
  * The engine state to carry into a new chat. `reason` says why it can't be carried now;
  * a null snapshot with no reason means the engine is off or unused in this chat.
  */

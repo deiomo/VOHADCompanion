@@ -67,7 +67,7 @@ export function buildDebugReport(data = {}) {
 
     section('World Trackers');
     const world = data.world;
-    add(world ? `NPCs ${world.npcs} · places ${world.locations} · news ${world.news} · scene ${world.scene ? 'yes' : 'no'}` : 'Off.');
+    add(world ? `NPCs ${world.npcs}${world.majors !== undefined ? ` (${world.majors} major)` : ''} · places ${world.locations} · news ${world.news} · scene ${world.scene ? 'yes' : 'no'}` : 'Off.');
 
     section('Last AI replies (engine tags only, no story text)');
     const messages = Array.isArray(data.messages) ? data.messages : [];

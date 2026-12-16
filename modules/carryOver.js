@@ -66,6 +66,7 @@ export async function continueInNewChat() {
     try {
         const fromId = context.getCurrentChatId();
         const choices = context.chatMetadata?.vohad ? { ...context.chatMetadata.vohad } : null;
+        const pins = context.chatMetadata?.vohad_npc_pins ? { ...context.chatMetadata.vohad_npc_pins } : null;
         await context.executeSlashCommandsWithOptions('/newchat', { handleParserErrors: true, handleExecutionErrors: true });
         // ST swaps the metadata object for the new chat: read the context again.
         const fresh = getContext();
@@ -77,6 +78,7 @@ export async function continueInNewChat() {
         const meta = fresh.chatMetadata;
         meta.vohad_carry = { v: 1, engine, world, from: String(fromId), at: new Date().toISOString() };
         if (choices) meta.vohad = choices;
+        if (pins) meta.vohad_npc_pins = pins;
         await fresh.saveMetadata();
         refreshEngine();
         refreshWorld();

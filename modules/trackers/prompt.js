@@ -13,7 +13,7 @@ export const TRACKER_INSTRUCTIONS = `You keep the world trackers for "Voyage of 
 {
   "scene": {"region": "", "location": "", "date": "Day 1, Monday", "time": "Morning", "weather": "", "npcs": ["names present"], "tasks": ["current objectives"], "ooc": "GM scene intentions and notes", "zone": "Safe"},
   "alife": {"online": ["NPC — location — activity"], "offline": ["NPC — location — activity"], "goals": ["NPC — current goal"], "relations": ["NPCs — relationship change"], "factions": ["faction — activity or conflict"], "developments": ["significant change since the last update"]},
-  "npcs": [{"name": "", "nickname": "", "colour": "#7E8C54", "physiology": "", "sociology": "", "psychology": "", "irrationality": "", "strengths": "", "weaknesses": "", "traits": "", "alife": "", "nemesis": "", "backstory": ""}],
+  "npcs": [{"name": "", "nickname": "", "tier": "minor", "colour": "#7E8C54", "physiology": "", "sociology": "", "psychology": "", "irrationality": "", "strengths": "", "weaknesses": "", "traits": "", "alife": "", "nemesis": "", "backstory": ""}],
   "locations": [{"name": "", "nickname": "", "region": "", "layout": "", "atmosphere": "", "alife": "", "nemesis": "", "backstory": ""}],
   "news": [{"name": "", "date": "Day 1", "type": "Fact", "origin": "", "involved": "", "event": "", "effect": "", "backstory": ""}]
 }
@@ -22,6 +22,7 @@ Rules:
 - "scene": always the full current scene. "time" is Morning, Afternoon, Evening or Night. "zone" is Safe in a home or private sanctuary, otherwise Dangerous.
 - "alife": the world keeps living off-screen ("online" = in the current scene, "offline" = elsewhere). NPCs pursue goals and needs, relations shift, factions compete. Give the full lists with 1–4 short entries each for active threads only, or null when nothing changed.
 - "npcs": only notable named NPCs who are new, or known NPCs whose sheet changed: give "name" plus the new or changed fields only. Use the 3D character model (physiology, sociology, psychology). [] when none.
+- "tier" (give it for a new NPC, or when it changes): "major" for recurring or story-important characters (named allies, antagonists, quest givers, anyone the story keeps coming back to); "minor" for people met in passing and random-encounter foes.
 - "locations": the same for notable places. [] when none.
 - "news": only new facts or rumours that happened or spread in the story ("type" is Fact or Rumour). [] when none.
 - Use only what the story shows or clearly implies, keep names exactly as written, and keep every entry short.`;
@@ -29,6 +30,18 @@ Rules:
 function knownLine(label, list, describe) {
     if (!list.length) return `${label}: none yet`;
     return `${label}: ${list.map(describe).join('; ')}`;
+}
+
+const npcLabel = (npc) => (npc.nickname ? `${npc.name} ("${npc.nickname}")` : npc.name);
+
+/** Every major NPC (up to 80) and the 30 most recent minor ones, so the AI keeps names and tiers straight. */
+function knownNpcLines(npcs) {
+    const major = npcs.filter((npc) => npc.major);
+    const minor = npcs.filter((npc) => !npc.major);
+    if (!major.length) return [knownLine('Known NPCs', minor.slice(-60), npcLabel)];
+    const lines = [knownLine('Known NPCs (major)', major.slice(-80), npcLabel)];
+    if (minor.length) lines.push(knownLine('Known NPCs (minor, recent)', minor.slice(-30), npcLabel));
+    return lines;
 }
 
 /**
@@ -40,7 +53,7 @@ export function buildTrackerRequest(world, recent) {
     const current = [
         `Scene: ${world.scene ? JSON.stringify(world.scene) : 'none yet'}`,
         `A-Life: ${world.alife ? JSON.stringify(world.alife) : 'none yet'}`,
-        knownLine('Known NPCs', world.npcs.slice(-60), (npc) => (npc.nickname ? `${npc.name} ("${npc.nickname}")` : npc.name)),
+        ...knownNpcLines(world.npcs),
         knownLine('Known locations', world.locations.slice(-40), (place) => place.name),
         knownLine('Recent news', world.news.slice(-8), (item) => `${item.name} (${item.type ?? 'Fact'})`),
     ].join('\n');
@@ -52,9 +65,17 @@ export function buildTrackerRequest(world, recent) {
 }
 
 function npcSummary(npc) {
+    const name = `- ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}`;
+    // A minor NPC gets one short note: who they are at a glance.
+    if (npc.major === false) return `${name} (minor): ${cut(npc.traits || npc.psychology || npc.physiology || 'no notes yet', 120)}`;
     const parts = [npc.psychology, npc.traits, npc.strengths && `strengths: ${npc.strengths}`, npc.weaknesses && `weaknesses: ${npc.weaknesses}`, npc.nemesis && `nemesis: ${npc.nemesis}`]
         .filter(Boolean).join('; ');
-    return `- ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}: ${cut(parts || npc.physiology || 'no notes yet', 320)}`;
+    return `${name}: ${cut(parts || npc.physiology || 'no notes yet', 320)}`;
+}
+
+/** Majors first (up to `majors`), then minors (up to `minors`), each group in list order. */
+function byTier(list, majors, minors) {
+    return [...list.filter((npc) => npc.major !== false).slice(0, majors), ...list.filter((npc) => npc.major === false).slice(0, minors)];
 }
 
 const norm = nameKey;
@@ -80,6 +101,8 @@ export function isMentioned(entry, text) {
 
 const MAX_MENTIONED_NPCS = 4;
 const MAX_MENTIONED_PLACES = 2;
+const MAX_KNOWN_MAJORS = 50;
+const MAX_RECENT_MINORS = 10;
 
 /**
  * The world block the story AI reads before each reply.
@@ -110,12 +133,18 @@ export function buildWorldPrompt(world, { mentions = '', battle = false } = {}) 
     }
     const present = new Set((scene?.npcs ?? []).map(norm));
     const here = world.npcs.filter((npc) => [npc.name, npc.nickname, shortName(npc.name)].some((label) => label && present.has(norm(label))));
-    if (here.length) lines.push('NPCs present:', ...here.slice(0, battle ? 4 : 6).map(npcSummary));
+    if (here.length) lines.push('NPCs present:', ...byTier(here, battle ? 4 : 6, battle ? 2 : 4).map(npcSummary));
     // Newest first, so a recently met NPC wins over an old one with the same first name.
-    const named = world.npcs.filter((npc) => !here.includes(npc) && isMentioned(npc, mentions)).reverse().slice(0, battle ? 2 : MAX_MENTIONED_NPCS);
+    const named = byTier(world.npcs.filter((npc) => !here.includes(npc) && isMentioned(npc, mentions)).reverse(), battle ? 2 : MAX_MENTIONED_NPCS, battle ? 1 : 2);
     if (named.length) lines.push('NPCs just mentioned (not in the scene yet):', ...named.map(npcSummary));
     const others = world.npcs.filter((npc) => !here.includes(npc) && !named.includes(npc));
-    if (others.length && !battle) lines.push(`Other known NPCs: ${cut(others.slice(-25).map((npc) => npc.name).join(', '), 400)}`);
+    if (others.length && !battle) {
+        // Every major NPC stays in view however long ago they appeared; minor ones only while recent.
+        const major = others.filter((npc) => npc.major !== false);
+        const minor = others.filter((npc) => npc.major === false).slice(-MAX_RECENT_MINORS);
+        if (major.length) lines.push(`Other known NPCs: ${cut(major.slice(-MAX_KNOWN_MAJORS).map((npc) => npc.name).join(', '), 600)}`);
+        if (minor.length) lines.push(`${major.length ? 'Minor NPCs met recently' : 'Other known NPCs'}: ${cut(minor.map((npc) => npc.name).join(', '), 200)}`);
+    }
     const place = world.locations.find((loc) => scene && (norm(loc.name) === norm(scene.location) || (loc.nickname && norm(loc.nickname) === norm(scene.location))));
     if (place) lines.push(`This place: ${cut([place.layout, place.atmosphere, place.alife].filter(Boolean).join('; '), battle ? 250 : 400)}`);
     if (battle) return lines.length > 1 ? lines.join('\n') : '';
