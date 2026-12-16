@@ -192,10 +192,12 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
 /** Turn-by-turn state for SillyTavern's music and effects. */
 export function fxStateFromEngine(state) {
     const combat = state.combat;
+    const outcome = combat || state.gameOver ? null : state.aftermath?.outcome ?? null;
     return {
         inCombat: Boolean(combat),
         isDefense: combat?.phase === 'defense',
-        isResult: !combat && state.aftermath?.outcome === 'victory',
+        isResult: ['victory', 'escape', 'truce'].includes(outcome),
+        outcome,
         isGameOver: state.gameOver,
         battleClass: combat?.cls ?? state.aftermath?.cls ?? null,
     };

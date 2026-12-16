@@ -474,3 +474,34 @@ test('the enemy-turn prompt names who attacks and who is too afraid', () => {
     assert.match(prompt, /Attacking now: Moss \(only these/);
     assert.match(prompt, /Pup has FEAR and doesn't attack/);
 });
+
+test('effects use the engine outcome, including an automatic victory', () => {
+    const start = ai(tag('ENCOUNTER', { enemies: [{ name: 'Bug', hp: 5 }] }));
+    for (const outcome of ['victory', 'escape', 'truce']) {
+        const end = outcome === 'victory'
+            ? tag('FIGHT', { target: 'Bug', verdict: 'critical' })
+            : tag('END', { outcome });
+        const { state } = play([start, user('act'), ai(end)]);
+        const fx = fxStateFromEngine(state);
+        assert.equal(fx.isResult, true);
+        assert.equal(fx.outcome, outcome);
+        assert.equal(fx.isGameOver, false);
+        assert.equal(state.aftermath.recap.outcome, outcome);
+    }
+});
+
+test('effects do not celebrate a reset, defeat, or game over', () => {
+    const start = ai(tag('ENCOUNTER', { enemies: ['Bug'] }));
+    const down = ai(tag('HP', { target: 'Rowan', amount: -999 }));
+    const gameOver = fxStateFromEngine(play([start, user('act'), down]).state);
+    const defeat = fxStateFromEngine(play([start, user('act'), down], { noGameOver: true }).state);
+    const reset = fxStateFromEngine(play([start, ai('end', { vohad_fixes: [{ op: 'end' }] })]).state);
+    assert.equal(gameOver.isGameOver, true);
+    assert.equal(defeat.isGameOver, false);
+    assert.equal(defeat.outcome, 'defeat');
+    assert.equal(reset.outcome, null);
+    for (const fx of [reset, defeat, gameOver]) {
+        assert.equal(fx.inCombat, false);
+        assert.equal(fx.isResult, false);
+    }
+});

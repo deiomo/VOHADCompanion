@@ -1,6 +1,7 @@
 import { eventSource, event_types, saveSettings, saveSettingsDebounced } from '../../../../../script.js';
 import { uploadFileAttachment } from '../../../../chats.js';
 import { cancelDebounce, getBase64Async, uuidv4 } from '../../../../utils.js';
+import { previewAudio } from './audioManager.js';
 
 const AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.opus', '.m4a', '.aac', '.flac'];
 const MAX_AUDIO_BYTES = 50_000_000;
@@ -43,7 +44,7 @@ function saveAudioAssignment() {
     return save;
 }
 
-export function bindAudioUpload(input, onUpload) {
+export function bindAudioSource(input, settings, defaultTrack) {
     const controls = document.createElement('div');
     controls.className = 'vohad-audio-source';
     input.before(controls);
@@ -54,26 +55,73 @@ export function bindAudioUpload(input, onUpload) {
     picker.accept = AUDIO_EXTENSIONS.join(',');
     picker.hidden = true;
 
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'menu_button';
-    button.textContent = 'Upload';
-    button.setAttribute('aria-label', `Upload audio for ${input.labels[0].textContent}`);
-    button.addEventListener('click', () => picker.click());
+    const label = input.labels[0].textContent;
+    const addButton = (action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'menu_button';
+        button.textContent = action;
+        button.setAttribute('aria-label', `${action} audio for ${label}`);
+        controls.appendChild(button);
+        return button;
+    };
+
+    const upload = addButton('Upload');
+    upload.addEventListener('click', () => picker.click());
+    controls.appendChild(picker);
+    const preview = addButton('Preview');
+    const reset = defaultTrack ? addButton('Default') : null;
 
     const status = document.createElement('div');
     status.className = 'vohad-upload-status';
     status.setAttribute('role', 'status');
-    controls.append(button, picker);
     controls.after(status);
+
+    let stopPreview;
+    const refresh = () => {
+        preview.disabled = input.readOnly || !input.value.trim();
+        preview.textContent = stopPreview ? 'Stop' : 'Preview';
+        preview.setAttribute('aria-label', `${stopPreview ? 'Stop preview of' : 'Preview'} ${label}`);
+        if (reset) reset.disabled = input.readOnly || input.value === defaultTrack;
+    };
+
+    preview.addEventListener('click', () => {
+        if (stopPreview) return stopPreview();
+        status.textContent = '';
+        stopPreview = previewAudio(input.value, settings, (message) => {
+            stopPreview = null;
+            status.textContent = message;
+            refresh();
+        });
+        refresh();
+    });
+
+    input.addEventListener('input', () => {
+        stopPreview?.();
+        status.textContent = '';
+        refresh();
+    });
+
+    if (reset) {
+        reset.title = `Restore ${defaultTrack}`;
+        reset.setAttribute('aria-label', `Restore default track for ${label}`);
+        reset.addEventListener('click', () => {
+            input.value = defaultTrack;
+            input.dispatchEvent(new Event('input'));
+            input.dispatchEvent(new Event('change'));
+        });
+    }
+    refresh();
 
     picker.addEventListener('change', async () => {
         const file = picker.files[0];
         picker.value = '';
-        if (!file || button.disabled) return;
+        if (!file || upload.disabled) return;
 
-        button.disabled = true;
+        stopPreview?.();
+        upload.disabled = true;
         input.readOnly = true;
+        refresh();
         status.textContent = `Uploading ${file.name}…`;
         try {
             input.value = await uploadAudio(file);
@@ -81,12 +129,13 @@ export function bindAudioUpload(input, onUpload) {
             status.textContent = `Saving ${file.name}…`;
             await saveAudioAssignment();
             status.textContent = `Uploaded ${file.name}.`;
-            onUpload?.();
+            input.dispatchEvent(new Event('change'));
         } catch (error) {
             status.textContent = error instanceof Error ? error.message : 'Could not read the audio file.';
         } finally {
-            button.disabled = false;
+            upload.disabled = false;
             input.readOnly = false;
+            refresh();
         }
     });
 }
