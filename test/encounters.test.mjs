@@ -248,3 +248,13 @@ test('rolled encounter: the AI is told how to opt out', () => {
     const line = encounterLine({ foes: '1 enemy', theme: 'X', anywhere: true, waited: 0 }, 'Safe');
     assert.match(line, /"random": false/);
 });
+
+test('NSFW: the catch-all theme was renamed, and unticking it under the old name still counts', async () => {
+    const { VANILLA_THEME, NSFW_THEMES, migrateNsfwOff } = await import('../modules/engine/nsfwThemes.js');
+    assert.equal(VANILLA_THEME, 'Pervert that fits within context');
+    assert.equal(NSFW_THEMES.find((t) => t.text === VANILLA_THEME)?.weight, 28);
+    const old = 'Vanilla / whatever you feel fits within context';
+    assert.deepEqual(migrateNsfwOff([old, 'scat / coprophilia', VANILLA_THEME]), [VANILLA_THEME, 'scat / coprophilia']);
+    const themes = nsfwThemeList({ off: [old] }).map((t) => t.text);
+    assert.ok(!themes.includes(VANILLA_THEME) && !themes.includes(old));
+});

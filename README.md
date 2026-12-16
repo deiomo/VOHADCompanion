@@ -107,7 +107,7 @@ Each chat can have its own encounter mode and NSFW setting: a quiet slice-of-lif
 **NSFW Battles (18+)**
 
 These are for the Fancy preset's Horny Enemies / Degrees of Lewdity mode, and are off by default. While they're on, they replace the general theme list and the 50/50 gender pick:
-- **Themes:** the mode's 44 themes are built in. Untick any you don't want; "Vanilla (no set theme)" keeps its ×28 weight. You can add your own lines with weights too.
+- **Themes:** the mode's 44 themes are built in. Untick any you don't want; "Pervert that fits within context" (the AI picks a kink that suits the scene) keeps its ×28 weight. You can add your own lines with weights too.
 - **Male/female mix:** a slider sets it, from 0% to 100% female.
 - **Prerequisites:** NSFW Battles need Random Encounters on. The preset's Horny Enemies prompt and **No game over on party wipe** must both be on too. **Check my setup** flags anything missing.
 - Fights that NPCs start for their own reasons don't need a roll and still happen any time.

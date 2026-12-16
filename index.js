@@ -8,7 +8,7 @@ import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRu
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
-import { NSFW_THEMES, VANILLA_THEME } from './modules/engine/nsfwThemes.js';
+import { NSFW_THEMES, VANILLA_THEME, migrateNsfwOff } from './modules/engine/nsfwThemes.js';
 import { isSystemMessage } from './modules/engine/text.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
@@ -477,6 +477,14 @@ function bindSettingsUI() {
         });
     }
     showFemale();
+    // A theme unticked under an old name stays unticked under its new one.
+    if (Array.isArray(nsfw().off)) {
+        const migrated = migrateNsfwOff(nsfw().off);
+        if (migrated.join('\n') !== nsfw().off.join('\n')) {
+            nsfw().off = migrated;
+            saveSettingsDebounced();
+        }
+    }
     const list = document.getElementById('vohad_nsfw_list');
     const count = document.getElementById('vohad_nsfw_count');
     const showCount = () => {
@@ -505,7 +513,7 @@ function bindSettingsUI() {
                 setOff(current);
             });
             const text = document.createElement('span');
-            text.textContent = theme.text === VANILLA_THEME ? `Vanilla (no set theme) ×${theme.weight}` : theme.text;
+            text.textContent = theme.text === VANILLA_THEME ? `${theme.text} ×${theme.weight}` : theme.text;
             label.append(box, text);
             return label;
         }));
