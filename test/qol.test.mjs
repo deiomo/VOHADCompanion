@@ -31,6 +31,16 @@ test('choices: lists that are not choices are ignored', () => {
     assert.deepEqual(findChoices(null), []);
 });
 
+test('choices: a short footer after a question\'s list still counts', () => {
+    const text = 'The teacup waddles past.\n\n*What will you do?*\n\n1. Follow the teacup.\n2. Ask Hana.\n3. Poke the puddle.\n\n180 Days to New Parallax';
+    assert.deepEqual(findChoices(text), ['Follow the teacup.', 'Ask Hana.', 'Poke the puddle.']);
+    assert.deepEqual(findChoices(`${text}\n${tag('GOLD', { amount: 0 })}`), ['Follow the teacup.', 'Ask Hana.', 'Poke the puddle.']);
+    // Not after a question, too many lines, or too long: the list isn't the reply's end.
+    assert.deepEqual(findChoices('Steps:\n1. Mix.\n2. Bake.\n\nShe left.'), []);
+    assert.deepEqual(findChoices('What now?\n1. A.\n2. B.\nOne.\nTwo.\nThree.'), []);
+    assert.deepEqual(findChoices(`What now?\n1. A.\n2. B.\n\n${'And the story goes on. '.repeat(5)}`), []);
+});
+
 // ---------- status explanations ----------
 
 test('status info: engine statuses explain the numbers, others say the AI decides', () => {

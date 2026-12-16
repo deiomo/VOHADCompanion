@@ -91,7 +91,7 @@ With the combat engine on, the extension rolls for random encounters instead of 
 
 **Story choices**
 
-Outside battles, when a reply ends with a numbered list of actions (the Fancy preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
+Outside battles, when a reply ends with a numbered list of actions (the Fancy preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. A short line or two after the list, like a countdown or chapter line, is fine when the list follows a question such as *What will you do?*. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
 
 **Continue in a new chat**
 

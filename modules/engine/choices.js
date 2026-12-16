@@ -13,6 +13,16 @@ function clean(text) {
         .trim();
 }
 
+const MAX_FOOTER_LINES = 2;
+const MAX_FOOTER_LINE = 80;
+
+/** A line or two after the list that the choices can still end the reply above. */
+function isFooter(lines, before) {
+    if (lines.length > MAX_FOOTER_LINES || lines.some((line) => line.length > MAX_FOOTER_LINE)) return false;
+    // What comes right before "1.": a question, possibly in italics or quotes ("*What will you do?*").
+    return /\?[*_"'”’)\]]*$/.test(before.trimEnd());
+}
+
 /**
  * @param {string} message the reply's text
  * @returns {string[]} the choices, or [] when the reply doesn't end with a numbered list
@@ -41,9 +51,12 @@ export function findChoices(message) {
         for (let j = i + 1; j < markers.length && markers[j].n === run.length + 1; j++) run.push(markers[j]);
         if (run.length < 2) continue;
         const items = run.map((marker, k) => text.slice(marker.body, k + 1 < run.length ? run[k + 1].start : text.length));
-        // The last choice is its own line: anything after it means the list isn't the reply's end.
+        // The last choice is its own line. After it, only a short footer may follow (a countdown or
+        // a chapter line, such as "180 Days to New Parallax"), and only when the list answers a
+        // question ("What will you do?"); anything longer means the list isn't the reply's end.
         const lastLines = items[items.length - 1].split('\n');
-        if (lastLines.slice(1).some((line) => line.trim())) continue;
+        const footer = lastLines.slice(1).map((line) => line.trim()).filter(Boolean);
+        if (footer.length && !isFooter(footer, text.slice(0, run[0].start))) continue;
         items[items.length - 1] = lastLines[0];
         // A choice spread over several paragraphs isn't a choice list.
         if (items.some((item) => /\n\s*\n/.test(item.trim()))) continue;
