@@ -122,22 +122,28 @@ export function rollEncounter(rules, rng) {
  * @param {object|null} pending state.encounter.pending
  * @param {'Safe'|'Dangerous'|string|null} zone from World Trackers, when they run
  */
-export function encounterLine(pending, zone = null) {
-    if (!pending) return '';
+export function encounterLines(pending, zone = null) {
+    if (!pending) return [];
     const safe = /safe/i.test(zone ?? '');
     const dangerous = /danger/i.test(zone ?? '');
-    if (!pending.anywhere && safe) return '';
-    const parts = [`RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}`];
-    if (pending.gender) parts.push(`; the foe is ${pending.gender}`);
-    if (pending.theme) parts.push(`; the encounter's theme is "${pending.theme}" (keep it for the whole fight)`);
-    parts.push('. Make the foes fit the place and the moment, then write VOHD_ENCOUNTER and VOHD_ENV. If the player\'s own message already starts a fight, run that fight instead and skip this encounter; whenever you start a different fight than this one, add "random": false to its VOHD_ENCOUNTER.');
+    if (!pending.anywhere && safe) return [];
+    const details = [pending.gender ? `the foe is ${pending.gender}` : '', pending.theme ? `the encounter's theme is "${pending.theme}" (keep it for the whole fight)` : ''].filter(Boolean);
+    const lines = [
+        `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}${details.length ? `; ${details.join('; ')}` : ''}. Fit the foes to the place and the moment, then write \`VOHD_ENCOUNTER\` and \`VOHD_ENV\`.`,
+        'If the player\'s own message already starts a fight, run that fight instead and skip this encounter. Any other fight than this one gets `"random": false` in its `VOHD_ENCOUNTER`.',
+    ];
     if (!pending.anywhere && !dangerous) {
-        parts.push(' Only if the PC is somewhere dangerous (public areas, streets, wilderness, travel); somewhere safe (home, private rooms, sanctuaries), skip it.');
+        lines.push('Only if the PC is somewhere dangerous (public areas, streets, wilderness, travel); somewhere safe (home, private rooms, sanctuaries), skip it.');
     }
-    if (pending.interrupt) parts.push(' It may interrupt conversations and emotional scenes.');
-    else if ((pending.waited ?? 0) >= HOLD_REPLIES - 1) parts.push(' It was already held for a scene once, so start it now.');
-    else parts.push(' If it would break a major emotional scene or an active conversation, hold it: you will be asked again next reply.');
-    return parts.join('');
+    if (pending.interrupt) lines.push('It may interrupt conversations and emotional scenes.');
+    else if ((pending.waited ?? 0) >= HOLD_REPLIES - 1) lines.push('It was already held for a scene once, so start it now.');
+    else lines.push('If it would break a major emotional scene or an active conversation, hold it: you will be asked again next reply.');
+    return lines;
+}
+
+/** The encounter instructions as one text (empty when the AI is told nothing). */
+export function encounterLine(pending, zone = null) {
+    return encounterLines(pending, zone).join(' ');
 }
 
 /** Per-chat choices (saved in the chat's metadata) that win over the extension settings. */

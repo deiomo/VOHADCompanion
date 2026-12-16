@@ -2,7 +2,7 @@
 
 import { activeEnemies, canAttack, currentActor, findMember, getLv, waitingMembers, wildAttack } from './core.js';
 import { lvAtmosphere } from './rules.js';
-import { encounterLine } from './encounters.js';
+import { encounterLines } from './encounters.js';
 
 function statusText(entity) {
     const entries = Object.entries(entity.statuses ?? {});
@@ -31,7 +31,8 @@ function envLine(env) {
     return `Arena: ${part('Objects', env.objects)} | ${part('Bystanders', env.bystanders)} | ${part('Factors', env.factors)}`;
 }
 
-const ENV_ASK = 'Also write VOHD_ENV {"objects":[...],"bystanders":[...],"factors":[...]} with the arena as it is now (1–3 short entries each; [] for none).';
+// The VOHD_ENV and VOHD_ENCOUNTER formats live in the preset's always-sent Combat Start rule.
+const ENV_ASK = 'Write `VOHD_ENV` with the arena as it is now.';
 
 /** A Team ACT sent from the HUD ("[A + B] TEAM ACT → ..."), if every member named can still act. */
 function teamFromMessage(state, text) {
@@ -43,22 +44,22 @@ function teamFromMessage(state, text) {
     return members;
 }
 
-const ATTACK_ASK = 'If any enemy is still active afterward, describe each active enemy\'s incoming attack and write one VOHD_ATTACK per attacking enemy.';
+const ATTACK_ASK = 'If any enemy is still active afterward, describe each active enemy\'s incoming attack and write one `VOHD_ATTACK` per attacker. Do not resolve the attacks yet.';
 
-/** " Attacking now: Mossie, Slime." (the enemies still fighting, not afraid and not swinging wildly) */
+/** "Attacking now: Mossie, Slime." (the enemies still fighting, not afraid and not swinging wildly) */
 function attackersNote(state) {
     const names = activeEnemies(state).filter((enemy) => canAttack(state, enemy)).map((enemy) => enemy.name);
-    return names.length ? ` Attacking now: ${names.join(', ')} (only these; defeated or spared enemies don't attack).` : '';
+    return names.length ? `Attacking now: ${names.join(', ')} (only these; defeated or spared enemies don't attack).` : '';
 }
 
-/** " Mossie is CONFUSED: its attack goes wild and hits Pebblesworth instead..." for each wild swing this round. */
-function confusedNote(state) {
+/** "Mossie is CONFUSED: its attack goes wild and hits Pebblesworth instead..." for each wild swing this round. */
+function confusedNotes(state) {
     return activeEnemies(state).map((enemy) => {
         const wild = wildAttack(state, enemy);
         if (!wild || wild.kind === 'normal') return '';
         const what = { miss: 'misses everyone', self: 'hits itself', ally: `hits ${wild.target} instead` }[wild.kind];
-        return ` ${enemy.name} is CONFUSED: its attack goes wild and ${what} (the engine applies it); narrate that and write no VOHD_ATTACK for ${enemy.name}.`;
-    }).join('');
+        return `${enemy.name} is CONFUSED: its attack goes wild and ${what} (the engine applies it). Narrate that and write no \`VOHD_ATTACK\` for ${enemy.name}.`;
+    }).filter(Boolean);
 }
 
 /** Each member's last few defenses ("move" in VOHD_DEFEND), for spotting repeated habits. */
@@ -73,70 +74,78 @@ function defenseLog(state, names = null) {
     return parts.length ? `Recent defenses: ${parts.join(' | ')}` : '';
 }
 
-/** " Pup and Mossie have FEAR and don't attack." (empty when nobody is afraid) */
+/** "Pup and Mossie have FEAR and don't attack." (empty when nobody is afraid) */
 function afraidNote(state) {
     const afraid = activeEnemies(state).filter((enemy) => enemy.statuses?.FEAR > 0).map((enemy) => enemy.name);
     if (!afraid.length) return '';
-    return ` ${afraid.join(' and ')} ${afraid.length > 1 ? 'have' : 'has'} FEAR and ${afraid.length > 1 ? "don't" : "doesn't"} attack.`;
+    return `${afraid.join(' and ')} ${afraid.length > 1 ? 'have' : 'has'} FEAR and ${afraid.length > 1 ? "don't" : "doesn't"} attack.`;
 }
 
-function jobText(state, playerMessage, encounter) {
+/** The enemy-attack instructions: the ask, then who attacks, who is afraid and whose attack goes wild. */
+function attackLines(state, ask = ATTACK_ASK, attackers = false) {
+    return [ask, attackers ? attackersNote(state) : '', afraidNote(state), ...confusedNotes(state)].filter(Boolean);
+}
+
+const NO_NUMBERS = 'Narrate the attempt only: no damage, HP or MERCY numbers, and no foe falling. The engine announces results.';
+
+/** What the AI has to do in this reply, one instruction per line (bulleted by the caller). */
+function jobLines(state, playerMessage, encounter) {
     const combat = state.combat;
     if (state.gameOver) {
-        return 'The game is over. Do not start new encounters or award anything.';
+        return ['The game is over. Do not start new encounters or award anything.'];
     }
     if (!combat) {
-        const lines = ['Outside combat. Narrate normally. Report any change to HP, items, currency, kills or the party with VOHD tags. Start a fight with VOHD_ENCOUNTER, then VOHD_ENV for the arena.'];
+        const lines = ['Outside combat: narrate the story and report any change with story tags.'];
         const after = state.aftermath;
         if (after) {
             const label = { victory: 'VICTORY', escape: 'ESCAPE', truce: 'TRUCE', defeat: 'DEFEAT (the party was overwhelmed; no game over)' }[after.outcome] ?? after.outcome;
             lines.push(`The last battle just ended: ${label}.${after.gold ? ` The engine already added ${after.gold} ${state.currency}.` : ''} Narrate the aftermath briefly.`);
-            if (after.drop) lines.push('An item dropped: invent one fitting item and add it with VOHD_GIVE.');
+            if (after.drop) lines.push('An item dropped: invent one fitting item and add it with `VOHD_GIVE`.');
         }
-        if (encounter) {
-            const line = encounterLine(state.encounter?.pending, encounter.zone);
-            if (line) lines.push(line);
-        }
-        return lines.join(' ');
+        if (encounter) lines.push(...encounterLines(state.encounter?.pending, encounter.zone));
+        return lines;
     }
     if (combat.phase === 'player') {
         const actor = currentActor(state);
         const waiting = waitingMembers(state);
-        const noNumbers = 'Narrate the attempt but never state damage, HP or MERCY numbers, or whether a foe falls: the engine announces results.';
         const nextUp = (after) => {
-            if (!after.length) return [`Nobody else acts this round. ${ATTACK_ASK}${afraidNote(state)}${confusedNote(state)}`, ENV_ASK];
-            return [`Then stop. ${after[0].name} acts next: end with VOHD_OPTIONS of ACT ideas for ${after[0].name}.`, ...(combat.env ? [] : [ENV_ASK])];
+            if (!after.length) return ['Nobody else acts this round.', ...attackLines(state), ENV_ASK];
+            return [`Then stop. ${after[0].name} acts next: end with \`VOHD_OPTIONS\` of ACT ideas for ${after[0].name}.`, ...(combat.env ? [] : [ENV_ASK])];
         };
         const team = teamFromMessage(state, playerMessage);
         if (team) {
             const members = team.includes(actor) ? team : [actor, ...team];
             const names = members.map((m) => m.name);
             return [
-                `The player chose a Team ACT for ${names.join(' + ')}. Write one VOHD_ACT with "actor":"${actor.name}" and "team":${JSON.stringify(names)}; it uses all of their turns.`,
-                noNumbers,
+                `The player chose a Team ACT for ${names.join(' + ')}. Write one \`VOHD_ACT\` with \`"actor":"${actor.name}"\` and \`"team":${JSON.stringify(names)}\`; it uses all of their turns.`,
+                NO_NUMBERS,
                 ...nextUp(waiting.filter((m) => !members.includes(m))),
-            ].join(' ');
+            ];
         }
         const lines = [
-            `It is ${actor.name}'s turn. Resolve ONLY ${actor.name}'s action from the player's message and write exactly one action tag with "actor":"${actor.name}" (VOHD_FIGHT, VOHD_ACT, VOHD_ITEM, VOHD_SPARE or VOHD_SKIP).`,
-            noNumbers,
+            `It is ${actor.name}'s turn. Resolve only ${actor.name}'s action from the player's message and write one action tag with \`"actor":"${actor.name}"\`: \`VOHD_FIGHT\`, \`VOHD_ACT\`, \`VOHD_ITEM\`, \`VOHD_SPARE\` or \`VOHD_SKIP\`.`,
+            NO_NUMBERS,
         ];
         if (waiting.length === 1) {
-            lines.push(`This is the last party turn this round. ${ATTACK_ASK}${afraidNote(state)}${confusedNote(state)}`, ENV_ASK);
+            lines.push('This is the last party turn this round.', ...attackLines(state), ENV_ASK);
         } else {
             lines.push(...nextUp(waiting.slice(1)));
-            lines.push(`If the player's message is instead a Team ACT, add "team" to VOHD_ACT: it uses every listed member's turn, the next to act is the first one in the turn order who was not in it, and if nobody is left, write the enemy attacks instead of VOHD_OPTIONS.`);
+            lines.push('A Team ACT instead uses every listed member\'s turn: the first member left acts next, or if nobody is left, write the enemy attacks instead of `VOHD_OPTIONS`.');
         }
-        return lines.join(' ');
+        return lines;
     }
     if (combat.phase === 'enemy') {
-        return `Every party member has acted. Describe each active enemy's incoming attack (target and how it moves) and write one VOHD_ATTACK per attacking enemy.${attackersNote(state)}${afraidNote(state)}${confusedNote(state)} Do not resolve the attacks yet. ${ENV_ASK}`;
+        return ['Every party member has acted.', ...attackLines(state, 'Describe each active enemy\'s incoming attack (target and how it moves) and write one `VOHD_ATTACK` per attacker. Do not resolve the attacks yet.', true), ENV_ASK];
     }
     const incoming = combat.attacks.map((attack) => `${attack.attacker}'s ${attack.name} → ${attack.hits.map((hit) => hit.name).join(', ')}`).join('; ');
     const first = state.party.find((member) => !member.downed)?.name ?? 'the party';
     const targets = [...new Set(combat.attacks.flatMap((attack) => attack.hits.map((hit) => hit.name)))];
-    const habits = defenseLog(state, targets) ? ' Compare each defense with Recent defenses above: a repeated habit is judged harsher (MINI-BOSS and stronger foes read and bait it); a genuinely new idea is judged on its own merit.' : '';
-    return `DEFENSE: incoming ${incoming}. Judge how well the player's defense answers each attack and write one VOHD_DEFEND with a verdict (full, glancing, clean or counter) and a short "move" (what they did, in a few words) for every target.${habits} Do not state damage numbers. Then begin the next round: ${first} acts first; end with VOHD_OPTIONS, and with VOHD_ENV if the arena changed.`;
+    return [
+        `DEFENSE: incoming ${incoming}.`,
+        'Judge how well the player\'s defense answers each attack and write one `VOHD_DEFEND` with a verdict (full, glancing, clean or counter) and a short "move" for every target. No damage numbers.',
+        ...(defenseLog(state, targets) ? ['Judge a repeated habit from Recent defenses harsher; a genuinely new idea on its own merit.'] : []),
+        `Then begin the next round: ${first} acts first. End with \`VOHD_OPTIONS\`, plus \`VOHD_ENV\` if the arena changed.`,
+    ];
 }
 
 /**
@@ -150,7 +159,7 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
     const lv = getLv(state);
     const [pc, ...companions] = state.party;
     const lines = [
-        '[VOHAD ENGINE: authoritative game state. These numbers are final; never contradict, invent or restate them.]',
+        '[VOHAD ENGINE: the true game state. Its numbers are final: never contradict, invent or restate them.]',
         `PC: ${memberLine(pc)} | LV ${lv} (${state.kills} kills, atmosphere: ${lvAtmosphere(lv)}) | ${state.gold} ${state.currency}`,
         `Party: ${companions.length ? companions.map(memberLine).join('; ') : 'none'}`,
         `Inventory: ${state.inventory.length ? state.inventory.map(itemLine).join('; ') : 'empty'}`,
@@ -176,7 +185,7 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
     if (results.length) {
         lines.push(`Last results: ${results.map((event) => event.text).join(' ')}`);
     }
-    lines.push(`YOUR JOB THIS REPLY: ${jobText(state, playerMessage, encounter)}`);
+    lines.push('YOUR JOB THIS REPLY:', ...jobLines(state, playerMessage, encounter).map((line) => `* ${line}`));
     return lines.join('\n');
 }
 

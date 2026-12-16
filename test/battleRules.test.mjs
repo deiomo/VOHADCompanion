@@ -35,7 +35,7 @@ test('defense moves are remembered and shown when attacks are written and judged
     chat.push(user('FIGHT'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan', name: 'Spores' })));
     const defense = buildStatePrompt(play(chat).state);
     assert.match(defense, /"move"/);
-    assert.match(defense, /repeated habit is judged harsher/);
+    assert.match(defense, /repeated habit from Recent defenses harsher/);
 });
 
 test('no log line before anyone has defended, and none mid-round', () => {

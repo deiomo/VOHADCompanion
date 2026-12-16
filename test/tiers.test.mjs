@@ -129,8 +129,8 @@ test('present minors get a one-line note, majors their full notes, majors first'
     const block = buildWorldPrompt(world);
     const lines = block.split('\n');
     const at = lines.indexOf('NPCs present:');
-    assert.match(lines[at + 1], /^- Bram: .*strengths: baking/);
-    assert.match(lines[at + 2], /^- Pip \(minor\): Pip traits$/);
+    assert.match(lines[at + 1], /^\* Bram: .*strengths: baking/);
+    assert.match(lines[at + 2], /^\* Pip \(minor\): Pip traits$/);
 });
 
 test('the tracker request splits known NPCs by tier and asks for a tier', () => {

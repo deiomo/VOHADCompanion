@@ -19,13 +19,13 @@ export const TRACKER_INSTRUCTIONS = `You keep the world trackers for "Voyage of 
 }
 
 Rules:
-- "scene": always the full current scene. "time" is Morning, Afternoon, Evening or Night. "zone" is Safe in a home or private sanctuary, otherwise Dangerous.
-- "alife": the world keeps living off-screen ("online" = in the current scene, "offline" = elsewhere). NPCs pursue goals and needs, relations shift, factions compete. Give the full lists with 1–4 short entries each for active threads only, or null when nothing changed.
-- "npcs": only notable named NPCs who are new, or known NPCs whose sheet changed: give "name" plus the new or changed fields only. Use the 3D character model (physiology, sociology, psychology). [] when none.
-- "tier" (give it for a new NPC, or when it changes): "major" for recurring or story-important characters (named allies, antagonists, quest givers, anyone the story keeps coming back to); "minor" for people met in passing and random-encounter foes.
-- "locations": the same for notable places. [] when none.
-- "news": only new facts or rumours that happened or spread in the story ("type" is Fact or Rumour). [] when none.
-- Use only what the story shows or clearly implies, keep names exactly as written, and keep every entry short.`;
+* "scene": always the full current scene. "time" is Morning, Afternoon, Evening or Night. "zone" is Safe in a home or private sanctuary, otherwise Dangerous.
+* "alife": the world keeps living off-screen ("online" = in the current scene, "offline" = elsewhere). NPCs pursue goals and needs, relations shift, factions compete. Give the full lists with 1–4 short entries each for active threads only, or null when nothing changed.
+* "npcs": only notable named NPCs who are new, or known NPCs whose sheet changed: give "name" plus the new or changed fields only. Use the 3D character model (physiology, sociology, psychology). [] when none.
+* "tier" (give it for a new NPC, or when it changes): "major" for recurring or story-important characters (named allies, antagonists, quest givers, anyone the story keeps coming back to); "minor" for people met in passing and random-encounter foes.
+* "locations": the same for notable places. [] when none.
+* "news": only new facts or rumours that happened or spread in the story ("type" is Fact or Rumour). [] when none.
+* Use only what the story shows or clearly implies, keep names exactly as written, and keep every entry short.`;
 
 function knownLine(label, list, describe) {
     if (!list.length) return `${label}: none yet`;
@@ -65,7 +65,7 @@ export function buildTrackerRequest(world, recent) {
 }
 
 function npcSummary(npc) {
-    const name = `- ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}`;
+    const name = `* ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}`;
     // A minor NPC gets one short note: who they are at a glance.
     if (npc.major === false) return `${name} (minor): ${cut(npc.traits || npc.psychology || npc.physiology || 'no notes yet', 120)}`;
     const parts = [npc.psychology, npc.traits, npc.strengths && `strengths: ${npc.strengths}`, npc.weaknesses && `weaknesses: ${npc.weaknesses}`, npc.nemesis && `nemesis: ${npc.nemesis}`]
@@ -115,8 +115,8 @@ const MAX_RECENT_MINORS = 10;
  */
 export function buildWorldPrompt(world, { mentions = '', battle = false } = {}) {
     const lines = [battle
-        ? '[VOHAD WORLD (short, during battle): tracked by the VOHAD Companion extension. Stay consistent with it. Do not write scene, a-life, npc, location or news sheets.]'
-        : '[VOHAD WORLD: tracked by the VOHAD Companion extension with a separate call. Stay consistent with it. Do not write scene, a-life, npc, location or news sheets; the extension keeps them.]'];
+        ? '[VOHAD WORLD (short, during battle): kept by VOHAD Companion. Stay consistent with it; write no sheets.]'
+        : '[VOHAD WORLD: kept by VOHAD Companion. Stay consistent with it; write no sheets.]'];
     const scene = world.scene;
     if (scene) {
         const where = [scene.region, scene.location].filter(Boolean).join(' › ');

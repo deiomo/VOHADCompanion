@@ -120,7 +120,7 @@ test('prompts: the tracker request lists what is known, the world block is short
     const block = buildWorldPrompt(world);
     assert.match(block, /^\[VOHAD WORLD:/);
     assert.match(block, /Scene: Vale › Inn \| Day 2 \| Night \| Zone: Safe/);
-    assert.match(block, /NPCs present:\n- Ada: anxious host/);
+    assert.match(block, /NPCs present:\n\* Ada: anxious host/);
     assert.match(block, /Other known NPCs: Bram/);
     assert.match(block, /This place: warm and creaky/);
     assert.match(block, /\[Rumour\] Mill fire/);
@@ -142,7 +142,7 @@ test('NPCs and places named in the latest story get full notes before they are i
     })));
 
     const block = buildWorldPrompt(world, { mentions: 'I go find Jimble at the mossy market, then ask the baker for bread.' });
-    assert.match(block, /NPCs just mentioned \(not in the scene yet\):\n- Bram \("The Baker"\): gruff\n- Jimble Pebblesworth: rule-obsessed; weaknesses: compliments/);
+    assert.match(block, /NPCs just mentioned \(not in the scene yet\):\n\* Bram \("The Baker"\): gruff\n\* Jimble Pebblesworth: rule-obsessed; weaknesses: compliments/);
     assert.match(block, /Other known NPCs: Lady Lunchroom, Ann$/m);
     assert.match(block, /Mentioned place, Mossy Market \(Vale\): busy and damp/);
     assert.doesNotMatch(buildWorldPrompt(world), /just mentioned|Mentioned place/);
@@ -220,12 +220,12 @@ test('during a battle the world block is short: scene, NPCs present and the plac
     const battle = buildWorldPrompt(world, { battle: true });
     assert.match(battle, /^\[VOHAD WORLD \(short, during battle\)/);
     assert.match(battle, /Scene: Vale › Mossy Market \| Morning \| Drizzle$/m);
-    assert.match(battle, /NPCs present:\n- Jimble Pebblesworth: rule-obsessed/);
+    assert.match(battle, /NPCs present:\n\* Jimble Pebblesworth: rule-obsessed/);
     assert.match(battle, /This place: stalls; busy/);
     for (const gone of [/Tasks/, /GM notes/, /A-Life/, /Other known NPCs/, /Known locations/, /Recent news/]) assert.doesNotMatch(battle, gone);
     assert.ok(battle.length < full.length / 2 + 120, `${battle.length} vs ${full.length}`);
     // "Jimble" in the scene finds "Jimble Pebblesworth" even with no nickname saved.
-    assert.match(full, /NPCs present:\n- Jimble Pebblesworth/);
+    assert.match(full, /NPCs present:\n\* Jimble Pebblesworth/);
 });
 
 test('hidden replies keep their tracker updates; non-Latin names merge and are found', async () => {
