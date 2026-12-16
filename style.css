@@ -2020,6 +2020,44 @@ body.vohad-battle-box :where(#chat .mes.last_mes[is_user="false"]) .mes_text {
     opacity: 0.8;
 }
 
+.vohad-codex-tier {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.vohad-codex-badge {
+    padding: 1px 8px;
+    border: 1px solid currentColor;
+    font-size: 0.85em;
+    letter-spacing: 0.1em;
+}
+
+.vohad-codex-badge.is-major {
+    color: #ffe14d;
+}
+
+.vohad-codex-badge.is-minor {
+    opacity: 0.75;
+}
+
+.vohad-codex-pin {
+    min-height: 28px;
+    font-size: 0.85em;
+}
+
+.vohad-codex-group {
+    margin-top: 4px;
+    font-size: 0.85em;
+    letter-spacing: 0.1em;
+    opacity: 0.8;
+}
+
+.vohad-codex-item.is-minor {
+    opacity: 0.8;
+}
+
 @media (max-width: 700px) {
     .vohad-codex-body {
         grid-template-columns: 1fr;

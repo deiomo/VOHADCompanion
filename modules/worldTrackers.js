@@ -5,7 +5,7 @@
 import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
 import { makeStored, readTrackerReply, replayWorld, snapshotWorld, storedUpdate, storyText } from './trackers/core.js';
-import { isSystemMessage } from './engine/text.js';
+import { isSystemMessage, nameKey } from './engine/text.js';
 import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
 import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
 import { getConnectionProfiles } from './profileSwitcher.js';
@@ -30,6 +30,7 @@ export const WORLD_DEFAULTS = {
 
 let getSettingsRef = () => ({ world: WORLD_DEFAULTS });
 let isInCombat = () => false;
+let npcInfo = () => null;
 let pending = null;
 let status = { kind: 'idle', text: '' };
 let latest = null;
@@ -46,9 +47,46 @@ function isOn() {
     return Boolean(settings.enabled && settings.world?.enabled);
 }
 
+/** The player's NPC tier pins for this chat: {name key: 'major'|'minor'}. */
+function chatPins() {
+    const pins = getContext().chatMetadata?.vohad_npc_pins;
+    return pins && typeof pins === 'object' && !Array.isArray(pins) ? pins : {};
+}
+
+function tierInput() {
+    let engine = null;
+    try {
+        engine = npcInfo();
+    } catch (error) {
+        console.warn('[VOHAD Companion] Could not read the party for NPC tiers.', error);
+    }
+    return { party: engine?.party ?? [], foes: engine?.foes ?? [], pins: chatPins() };
+}
+
+/** Pins an NPC as major or minor in this chat (null unpins), then recomputes. Returns the new world. */
+function pinNpc(npc, tier) {
+    const context = getContext();
+    const meta = context.chatMetadata;
+    if (!meta || !npc?.name) return latest?.world ?? null;
+    const pins = { ...chatPins() };
+    for (const label of [npc.name, npc.nickname]) if (label) delete pins[nameKey(label)];
+    if (tier) pins[nameKey(npc.name)] = tier;
+    if (Object.keys(pins).length) meta.vohad_npc_pins = pins;
+    else delete meta.vohad_npc_pins;
+    context.saveMetadata?.();
+    refreshWorld();
+    return latest?.world ?? null;
+}
+
+function showCodex() {
+    refreshWorld();
+    if (latest) openCodex(latest.world, { pins: chatPins(), onPin: pinNpc, getPins: chatPins });
+}
+
 function compute(upTo, skipStoredAt) {
     return replayWorld(getContext().chat ?? [], {
         start: getContext().chatMetadata?.vohad_carry?.world ?? null,
+        tiers: tierInput(),
         upTo,
         skipStoredAt,
         readSheets: worldSettings().readSheets !== false,
@@ -109,7 +147,7 @@ function draw() {
             scheduleDraw();
         },
         onUpdate: () => updateWorldNow(),
-        onCodex: () => latest && openCodex(latest.world),
+        onCodex: () => showCodex(),
         onShowReply: lastReply ? () => openReply(lastReply) : null,
     });
 }
@@ -302,8 +340,7 @@ function registerCommand() {
             }
             if (what === 'state') return getWorldStatePrompt();
             if (what === 'codex') {
-                refreshWorld();
-                if (latest) openCodex(latest.world);
+                showCodex();
                 return '';
             }
             await updateWorldNow();
@@ -312,7 +349,7 @@ function registerCommand() {
     }));
 }
 
-export function initWorld(getSettings, { inCombat }) {
+export function initWorld(getSettings, { inCombat, npcInfo: readNpcInfo }) {
     getSettingsRef = getSettings;
     // 1.2.0 allowed 1500 tokens, too little for thinking models: move that default up once.
     const world = getSettings().world;
@@ -322,6 +359,7 @@ export function initWorld(getSettings, { inCombat }) {
         getContext().saveSettingsDebounced();
     }
     isInCombat = inCombat;
+    if (readNpcInfo) npcInfo = readNpcInfo;
     try {
         registerCommand();
     } catch (error) {

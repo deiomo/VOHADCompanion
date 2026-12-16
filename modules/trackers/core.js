@@ -49,6 +49,14 @@ function fieldKey(raw) {
     return aliases[key] ?? key;
 }
 
+/** "major" or "minor" from what an AI or a chat file says, else ''. */
+export function cleanTier(value) {
+    const text = String(value ?? '').trim().toLowerCase();
+    if (/^(major|main|important|recurring|key)/.test(text)) return 'major';
+    if (/^(minor|side|background|passing|one[- ]?off)/.test(text)) return 'minor';
+    return '';
+}
+
 export function createWorld() {
     return { scene: null, alife: null, npcs: [], locations: [], news: [] };
 }
@@ -63,6 +71,12 @@ function cleanEntity(raw, fields) {
         if (text && !EMPTY.test(text)) entity[key] = text;
     }
     if (entity.colour && !/^#[0-9a-f]{3,8}$/i.test(entity.colour)) delete entity.colour;
+    if (fields === NPC_FIELDS) {
+        // The tracker AI's word on how much the NPC matters (see rankNpcs).
+        const word = Object.entries(raw).find(([key]) => ['tier', 'importance', 'rank'].includes(norm(key)))?.[1];
+        const tier = cleanTier(word);
+        if (tier) entity.tier = tier;
+    }
     return entity.name ? entity : null;
 }
 
@@ -154,7 +168,22 @@ function findByShortName(list, entity) {
     return matches.length === 1 && !longer.length ? { found: matches[0], keepName: false } : null;
 }
 
-function mergeEntities(list, entries, max, at, { shortNames = false } = {}) {
+/** Drops the oldest entries over `max`, but never a protected one (major NPCs). */
+function prune(list, max, protect) {
+    let over = list.length - max;
+    for (let i = 0; i < list.length && over > 0;) {
+        if (protect?.(list[i])) {
+            i++;
+            continue;
+        }
+        list.splice(i, 1);
+        over--;
+    }
+    // Everything left is protected: the oldest go after all.
+    if (list.length > max) list.splice(0, list.length - max);
+}
+
+function mergeEntities(list, entries, max, at, { shortNames = false, protect = null } = {}) {
     for (const entry of entries) {
         const found = findEntity(list, entry);
         if (found) {
@@ -179,15 +208,178 @@ function mergeEntities(list, entries, max, at, { shortNames = false } = {}) {
         }
         list.push({ ...entry, updatedAt: at });
     }
-    if (list.length > max) list.splice(0, list.length - max);
+    if (list.length > max) prune(list, max, protect);
+}
+
+// ---------- NPC tiers: major (recurring, story-relevant) and minor (met in passing) ----------
+
+const MAJOR_SCENES = 3;
+const MAX_PENDING = 300;
+
+// Name keys per NPC object, worked out again only when its name or nickname changes (replays are hot).
+const keyCache = new WeakMap();
+
+function npcKeys(npc) {
+    const cached = keyCache.get(npc);
+    if (cached && cached.name === npc.name && cached.nickname === npc.nickname) return cached;
+    const keys = { name: npc.name, nickname: npc.nickname, full: norm(npc.name), nick: norm(npc.nickname), short: norm(shortName(npc.name)) };
+    keyCache.set(npc, keys);
+    return keys;
+}
+
+/** How many NPCs share each first word, so a shared one ("Jimble" for two Jimbles) is never a label. */
+function shortCounts(list) {
+    const counts = new Map();
+    for (const npc of list) {
+        const { short } = npcKeys(npc);
+        if (short) counts.set(short, (counts.get(short) ?? 0) + 1);
+    }
+    return counts;
+}
+
+/** The keys an NPC answers to: name, nickname and, when no other NPC shares it, the first word. */
+function npcLabels(npc, counts) {
+    const { full, nick, short } = npcKeys(npc);
+    const labels = [];
+    if (full) labels.push(full);
+    if (nick && nick !== full) labels.push(nick);
+    if (short && short !== full && short !== nick && counts.get(short) === 1) labels.push(short);
+    return labels;
+}
+
+/** label → NPC for the whole list. Full names win over nicknames and first words. */
+function labelIndex(list) {
+    const counts = shortCounts(list);
+    const index = new Map();
+    for (const npc of list) {
+        const { full } = npcKeys(npc);
+        if (full && !index.has(full)) index.set(full, npc);
+    }
+    for (const npc of list) {
+        for (const label of npcLabels(npc, counts)) if (!index.has(label)) index.set(label, npc);
+    }
+    return { index, counts };
+}
+
+/** "Jimble & Bram — rivals now" → ["Jimble", "Bram"]: who an A-Life goal or relation is about. */
+export function alifeSubjects(entry) {
+    const head = String(entry ?? '').split(/\s+[—–-]\s+|:\s/)[0];
+    return head.split(/\s*(?:,|&|\/|\+|\band\b|\bwith\b|\bvs\.?)\s*/i).map((name) => name.trim()).filter((name) => name.length >= 2 && name.length <= 60);
+}
+
+/** Evidence kept while replaying, for names that have no NPC sheet yet. */
+function pendingFor(world) {
+    world.pending ??= new Map();
+    return world.pending;
+}
+
+function notePending(world, label, mark) {
+    const pending = pendingFor(world);
+    const entry = pending.get(label) ?? { seen: [], goals: false };
+    pending.delete(label);
+    if (mark.seen && !entry.seen.includes(mark.seen) && entry.seen.length < MAJOR_SCENES) entry.seen.push(mark.seen);
+    if (mark.goals) entry.goals = true;
+    pending.set(label, entry);
+    if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value);
+}
+
+function addSeen(npc, key) {
+    npc.seen ??= [];
+    if (!npc.seen.includes(key) && npc.seen.length < MAJOR_SCENES) npc.seen.push(key);
+}
+
+/** Records the evidence an update gives: scenes an NPC was in, A-Life threads, the AI's word. */
+function noteEvidence(world, update) {
+    const threads = [...(update.alife?.goals ?? []), ...(update.alife?.relations ?? [])];
+    if (!update.npcs?.length && !update.scene?.npcs?.length && !threads.length) return;
+    const { index, counts } = labelIndex(world.npcs);
+    for (const entry of update.npcs ?? []) {
+        const npc = index.get(norm(entry.name)) ?? (entry.nickname && index.get(norm(entry.nickname)));
+        if (!npc) continue;
+        // The AI's "major" sticks: a later "minor" never demotes the NPC.
+        if (entry.tier === 'major') npc.aiMajor = true;
+        const pending = world.pending;
+        if (!pending?.size) continue;
+        for (const label of npcLabels(npc, counts)) {
+            const found = pending.get(label);
+            if (!found) continue;
+            for (const key of found.seen) addSeen(npc, key);
+            if (found.goals) npc.goals = true;
+            pending.delete(label);
+        }
+    }
+    const scene = world.scene;
+    const where = scene?.location || scene?.region;
+    if (update.scene?.npcs?.length && (where || scene?.date)) {
+        const key = norm(`${where ?? ''}|${scene.date ?? ''}`);
+        for (const name of update.scene.npcs) {
+            const label = norm(name);
+            const npc = label && index.get(label);
+            if (npc) addSeen(npc, key);
+            else if (label) notePending(world, label, { seen: key });
+        }
+    }
+    for (const name of threads.flatMap(alifeSubjects)) {
+        const label = norm(name);
+        const npc = label && index.get(label);
+        if (npc) npc.goals = true;
+        else if (label) notePending(world, label, { goals: true });
+    }
+}
+
+/**
+ * Why this NPC is major, or '' for a minor one.
+ * @param {{party?: Set<string>, foes?: Set<string>, pins?: object}} names normalized names from the
+ *   engine (party members ever, random-encounter foes) and the player's pins ({key: 'major'|'minor'})
+ */
+function majorWhy(npc, labels, { party, foes, pins } = {}) {
+    const pin = labels.map((label) => pins?.[label]).find(Boolean);
+    if (pin) return pin === 'major' ? 'pinned' : '';
+    if (labels.some((label) => party?.has(label))) return 'party';
+    if ((npc.seen?.length ?? 0) >= MAJOR_SCENES) return 'recurring';
+    // A random-encounter foe stays minor unless it joins, recurs or is pinned: the AI's word
+    // and a passing A-Life line ("grateful after being spared") aren't enough.
+    if (labels.some((label) => foes?.has(label))) return '';
+    if (npc.goals) return 'story thread';
+    if (npc.aiMajor || npc.tier === 'major') return 'story AI';
+    return '';
+}
+
+/** Sets `major` and `majorWhy` on every NPC (mutates them). */
+export function rankNpcs(world, names = {}) {
+    const counts = shortCounts(world.npcs);
+    for (const npc of world.npcs) {
+        const why = majorWhy(npc, npcLabels(npc, counts), names);
+        npc.major = Boolean(why);
+        npc.majorWhy = why;
+    }
+    return world;
+}
+
+/** Normalizes the engine's names and the pins for rankNpcs and replayWorld. */
+export function tierNames({ party = [], foes = [], pins = null } = {}) {
+    const cleanPins = {};
+    for (const [key, value] of Object.entries(pins && typeof pins === 'object' ? pins : {})) {
+        const tier = cleanTier(value);
+        if (tier && norm(key)) cleanPins[norm(key)] = tier;
+    }
+    return {
+        party: new Set(party.map(norm).filter(Boolean)),
+        foes: new Set(foes.map(norm).filter(Boolean)),
+        pins: cleanPins,
+    };
 }
 
 /** Applies one update to the world (mutates it). Given fields replace old ones; NPCs, places and news merge by name. */
-export function applyUpdate(world, update, at = 0) {
+export function applyUpdate(world, update, at = 0, names = null) {
     if (!update) return world;
     if (update.scene) world.scene = { ...(world.scene ?? {}), ...update.scene };
     if (update.alife) world.alife = { ...(world.alife ?? {}), ...update.alife };
-    mergeEntities(world.npcs, update.npcs ?? [], MAX_ENTRIES.npcs, at, { shortNames: true });
+    // At the cap, minor NPCs go first: a major one is never dropped for a newcomer.
+    let counts = null;
+    const protect = (npc) => Boolean(majorWhy(npc, npcLabels(npc, counts ??= shortCounts(world.npcs)), names ?? {}));
+    mergeEntities(world.npcs, update.npcs ?? [], MAX_ENTRIES.npcs, at, { shortNames: true, protect });
+    noteEvidence(world, update);
     mergeEntities(world.locations, update.locations ?? [], MAX_ENTRIES.locations, at);
     mergeEntities(world.news, update.news ?? [], MAX_ENTRIES.news, at);
     return world;
@@ -343,23 +535,30 @@ export function makeStored(message, update) {
     return { hash: hashString(message?.mes ?? ''), update, at: Date.now() };
 }
 
-/**
- * Rebuilds the world from the chat. Returns the world and how many AI replies came after the
- * last tracker call (so the caller can decide when the next one is due).
- * @param {Array} chat
- * @param {{upTo?: number, readSheets?: boolean, skipStoredAt?: number, sheetCache?: WeakMap}} options
- */
 /** The trackers as they stand, to carry into a new chat (see replayWorld's `start`). */
 export function snapshotWorld(world) {
     if (!world) return null;
     const strip = (list) => (list ?? []).map(({ updatedAt: _at, ...entry }) => entry);
-    return { scene: world.scene ? { ...world.scene } : null, alife: world.alife ? { ...world.alife } : null, npcs: strip(world.npcs), locations: strip(world.locations), news: strip(world.news) };
+    // NPCs keep their tier (as the AI's word) instead of the evidence behind it.
+    const npcs = (world.npcs ?? []).map(({ updatedAt: _at, seen: _seen, goals: _goals, aiMajor, major, majorWhy: _why, ...npc }) => {
+        const tier = major === undefined ? (aiMajor ? 'major' : npc.tier) : (major ? 'major' : 'minor');
+        return tier ? { ...npc, tier } : npc;
+    });
+    return { scene: world.scene ? { ...world.scene } : null, alife: world.alife ? { ...world.alife } : null, npcs, locations: strip(world.locations), news: strip(world.news) };
 }
 
-export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null, start = null } = {}) {
+/**
+ * Rebuilds the world from the chat. Returns the world and how many AI replies came after the
+ * last tracker call (so the caller can decide when the next one is due).
+ * @param {Array} chat
+ * @param {{upTo?: number, readSheets?: boolean, skipStoredAt?: number, sheetCache?: WeakMap, start?: object, tiers?: object}} options
+ *   `tiers`: {party, foes, pins} for NPC tiers (see tierNames); minor NPCs are dropped first at the cap
+ */
+export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null, start = null, tiers = null } = {}) {
     const world = createWorld();
+    const names = tierNames(tiers ?? {});
     // A carried snapshot (chat metadata): cleaned like any update, and older than every message.
-    if (start) applyUpdate(world, normalizeUpdate(start), -1);
+    if (start) applyUpdate(world, normalizeUpdate(start), -1, names);
     let lastTracked = -1;
     let repliesSince = 0;
     const last = Math.min(upTo, (chat?.length ?? 0) - 1);
@@ -376,15 +575,17 @@ export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStor
                 sheets = parseSheets(message.mes);
                 sheetCache?.set(message, { mes: message.mes, sheets });
             }
-            if (sheets) applyUpdate(world, structuredClone(sheets), index);
+            if (sheets) applyUpdate(world, structuredClone(sheets), index, names);
         }
         const stored = index === skipStoredAt ? null : storedUpdate(message);
         if (stored) {
-            applyUpdate(world, stored, index);
+            applyUpdate(world, stored, index, names);
             lastTracked = index;
             repliesSince = 0;
         }
     }
+    delete world.pending;
+    rankNpcs(world, names);
     return { world, lastTracked, repliesSince };
 }
 

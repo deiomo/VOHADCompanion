@@ -160,6 +160,11 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 - During battles, updates pause, the bar hides behind the battle HUD, and the story model gets a short block (scene, NPCs present and the place) since the engine block carries the fight.
 - Hidden messages (from summary or memory extensions, or `/hide`) keep their tracker updates, so hiding old replies doesn't roll the world back.
 - Names in any script work (Cyrillic, Greek, Chinese, Japanese, Korean, Thai…), for targeting in battle and for matching NPCs in the codex.
+- NPCs are **major** or **minor**. Major means party members (ever), anyone seen in 3 or more different scenes, anyone in an A-Life goal or relation, or anyone the tracker AI calls major. Everyone else is minor: people met in passing and random-encounter foes. A random-encounter foe stays minor whatever the tracker AI says, until it joins the party, recurs, or you pin it. What it changes:
+  - Every major NPC stays in the story model's "Other known NPCs" list. Only the 10 most recently met minor NPCs are listed.
+  - Minor NPCs in the scene get a one-line note. Major ones get their full notes.
+  - At the 300-NPC cap, minor NPCs are dropped first. Major ones are kept.
+  - The codex lists major NPCs first. Use **Pin as major**, **Pin as minor** or **Unpin** on an NPC to override the tier. Pins are saved per chat and carry over with Continue in a new chat.
 - An NPC the tracker calls by a short name one turn and a full name the next ("Jimble" / "Jimble Pebblesworth") stays one codex entry, with the short name as nickname. Two NPCs sharing a first name are never merged.
 - Sheets the story model still writes (older chats, or a model that writes them anyway) are read too, leniently: `-` bullets, missing lines and reordered fields are fine.
 - `/vohad-world update`, `/vohad-world codex` and `/vohad-world state` work from the chat box or Quick Replies.

@@ -4,7 +4,7 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioUpload } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow, setHudLayout } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
@@ -541,7 +541,7 @@ function bindSettingsUI() {
 async function init() {
     getSettings();
     initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone, continueChat: continueInNewChat, debug: () => showDebugInfo(getSettings) });
-    initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat) });
+    initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat), npcInfo: engineNpcInfo });
     globalThis.vohadInterceptor = vohadInterceptor;
     addStopBattleButton();
 

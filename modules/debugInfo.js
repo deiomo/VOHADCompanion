@@ -70,7 +70,7 @@ export async function gatherDebugData(getSettings) {
         carried: Boolean(context.chatMetadata?.vohad_carry),
         check: safely(() => runCheck(getSettings), []),
         engine: engine && { ...engine, events: undefined },
-        world: world && { npcs: world.npcs.length, locations: world.locations.length, news: world.news.length, scene: Boolean(world.scene) },
+        world: world && { npcs: world.npcs.length, majors: world.npcs.filter((npc) => npc.tier === 'major').length, locations: world.locations.length, news: world.news.length, scene: Boolean(world.scene) },
         messages,
         settings: getSettings(),
     };
