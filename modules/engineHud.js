@@ -2,7 +2,7 @@
 // Everything is built with DOM calls and textContent: names come from the AI.
 
 import { activeEnemies, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
-import { money, statusInfo } from './engine/rules.js';
+import { money, normalizePartySize, statusInfo } from './engine/rules.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 import { placeHud } from './hudWindow.js';
 
@@ -214,7 +214,7 @@ function summaryLine(state) {
 function renderDetails(state, { onContinue = null } = {}) {
     const box = el('div', 'vohad-hud-details');
     const party = el('div', 'vohad-hud-section');
-    party.append(el('div', 'vohad-hud-label', 'PARTY'));
+    party.append(el('div', 'vohad-hud-label', `PARTY · ${state.party.length}/${normalizePartySize(state.maxPartySize)}`));
     for (const member of state.party) {
         const row = el('div', 'vohad-member-row');
         row.append(el('span', 'vohad-name', member.name + (member.downed ? ' (DOWNED)' : '')));

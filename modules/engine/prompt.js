@@ -1,7 +1,7 @@
 // Turns the engine state into the short block the AI reads before every reply.
 
 import { activeEnemies, canAttack, currentActor, findMember, getLv, waitingMembers, wildAttack } from './core.js';
-import { lvAtmosphere, money } from './rules.js';
+import { lvAtmosphere, money, normalizePartySize } from './rules.js';
 import { encounterLines } from './encounters.js';
 
 function statusText(entity) {
@@ -158,10 +158,12 @@ function jobLines(state, playerMessage, encounter) {
 export function buildStatePrompt(state, { playerMessage = '', encounter = null } = {}) {
     const lv = getLv(state);
     const [pc, ...companions] = state.party;
+    const partyLimit = normalizePartySize(state.maxPartySize);
     const lines = [
         '## Rule: [VOHAD ENGINE]\nNumbers are final. Never invent or narrate them.',
         `PC: ${memberLine(pc)} | LV ${lv} (${state.kills} kills, atmosphere: ${lvAtmosphere(lv)}) | ${money(state.gold, state.currency)}${state.currency ? '' : ' (name currency with `VOHD_SETUP`)'}`,
         `Party: ${companions.length ? companions.map(memberLine).join('; ') : 'none'}`,
+        `Party size: ${state.party.length}/${partyLimit} total (PC included); this configured limit overrides any fixed party-size limit in the preset. ${state.party.length >= partyLimit ? 'No new recruits until below the limit; keep current members.' : 'New members may join up to this limit.'}`,
         `Inventory: ${state.inventory.length ? state.inventory.map(itemLine).join('; ') : 'empty'}`,
     ];
     const combat = state.combat;

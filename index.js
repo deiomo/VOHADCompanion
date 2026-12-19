@@ -4,7 +4,8 @@ import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState,
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioSource } from './modules/audioUpload.js';
 import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
-import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow } from './modules/combatEngine.js';
+import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, onPartyMessageReceived, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow } from './modules/combatEngine.js';
+import { MAX_PARTY_SIZE, normalizePartySize } from './modules/engine/rules.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
@@ -361,6 +362,17 @@ function bindSettingsUI() {
         });
     }
     bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
+    const partySize = document.getElementById('vohad_engine_party_size');
+    if (partySize) {
+        partySize.max = String(MAX_PARTY_SIZE);
+        partySize.value = normalizePartySize(settings.engine.maxPartySize);
+        partySize.addEventListener('change', () => {
+            settings.engine.maxPartySize = normalizePartySize(partySize.value, normalizePartySize(settings.engine.maxPartySize));
+            partySize.value = settings.engine.maxPartySize;
+            saveSettingsDebounced();
+            evaluateState();
+        });
+    }
     bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim(); }, evaluateState);
     bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
 
@@ -523,7 +535,10 @@ async function init() {
         console.error('[VOHAD Companion] Failed to load settings.html:', err);
     }
 
-    eventSource.on(event_types.MESSAGE_RECEIVED, evaluateState);
+    eventSource.on(event_types.MESSAGE_RECEIVED, (messageId, type) => {
+        onPartyMessageReceived(messageId, type);
+        return evaluateState();
+    });
     eventSource.on(event_types.MESSAGE_RECEIVED, onWorldMessageReceived);
     eventSource.on(event_types.MESSAGE_SWIPED, evaluateState);
     eventSource.on(event_types.MESSAGE_DELETED, restoreState);

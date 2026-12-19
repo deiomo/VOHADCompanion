@@ -113,13 +113,14 @@ function makeMember(name, maxHp, pc = false) {
     return { name, hp: maxHp, maxHp, lvBonus: 0, statuses: {}, downed: false, pc };
 }
 
-export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, currency = R.DEFAULT_CURRENCY, noGameOver = false } = {}) {
+export function createState({ pcName = 'You', baseMaxHp = R.DEFAULT_PC_MAX_HP, currency = R.DEFAULT_CURRENCY, noGameOver = false, maxPartySize = R.DEFAULT_PARTY_SIZE } = {}) {
     const maxHp = clamp(toInt(baseMaxHp) ?? R.DEFAULT_PC_MAX_HP, 1, 999);
     return {
         v: 1,
         currency: cleanText(currency, 20) || R.DEFAULT_CURRENCY,
         gold: 0,
         kills: 0,
+        maxPartySize: R.normalizePartySize(maxPartySize),
         party: [makeMember(cleanText(pcName, 40) || 'You', maxHp, true)],
         inventory: [],
         combat: null,
@@ -191,7 +192,8 @@ function applyCarry(state, carry) {
     const pc = people.find((m) => m.pc === true) ?? people[0];
     if (pc) sizeUp(state.party[0], pc);
     for (const raw of people) {
-        if (raw === pc || state.party.length > R.MAX_COMPANIONS) continue;
+        // A lower recruitment cap must not discard members carried from an older campaign.
+        if (raw === pc || state.party.length >= R.MAX_PARTY_SIZE) continue;
         const name = cleanText(raw.name, 40);
         if (!name || PC_ALIASES.has(name.toLowerCase()) || state.party.some((m) => norm(m.name) === norm(name))) continue;
         const member = makeMember(name, 1);
@@ -1094,12 +1096,12 @@ function doKill(state, data, events) {
     addKills(state, 1, events);
 }
 
-function doJoin(state, data, events) {
+function doJoin(state, data, events, limit = state.maxPartySize) {
     const name = cleanText(data.name, 40);
     // Already in the party under any case or spelling of the name (or it's the PC by another word).
     if (!name || PC_ALIASES.has(name.toLowerCase()) || state.party.some((member) => norm(member.name) === norm(name))) return;
-    if (state.party.length > R.MAX_COMPANIONS) {
-        say(events, 'warn', `The party is full (${R.MAX_COMPANIONS} companions); ${name} could not join.`);
+    if (state.party.length >= limit) {
+        say(events, 'warn', `The party is full (${state.party.length}/${limit} members, including the PC); ${name} could not join.`);
         return;
     }
     const pcMax = state.party[0].maxHp;
@@ -1132,7 +1134,7 @@ function doSetup(state, data, events) {
 
 // ---------- manual fixes (from /vohad) ----------
 
-function applyFix(state, fix, rng, events) {
+function applyFix(state, fix, rng, events, legacyPartySize = state.maxPartySize) {
     const before = events.length;
     switch (fix?.op) {
         case 'hp': case 'maxhp': {
@@ -1169,7 +1171,7 @@ function applyFix(state, fix, rng, events) {
         }
         case 'give': doGive(state, fix, events, { uncapped: true }); break;
         case 'take': doTake(state, fix, events); break;
-        case 'join': doJoin(state, fix, events); break;
+        case 'join': doJoin(state, fix, events, R.normalizePartySize(fix.partyLimit, legacyPartySize)); break;
         case 'leave': doLeave(state, fix, events); break;
         case 'end': endCombat(state, 'reset', rng, events); break;
         case 'revive':
@@ -1207,7 +1209,7 @@ const HANDLERS = {
     GOLD: (s, d, rng, ev) => doGold(s, d, ev),
     HP: (s, d, rng, ev) => doHp(s, d, ev),
     KILL: (s, d, rng, ev) => doKill(s, d, ev),
-    JOIN: (s, d, rng, ev) => doJoin(s, d, ev),
+    JOIN: (s, d, rng, ev, limit) => doJoin(s, d, ev, limit),
     LEAVE: (s, d, rng, ev) => doLeave(s, d, ev),
     SETUP: (s, d, rng, ev) => doSetup(s, d, ev),
     GAME_OVER: (s) => { s.gameOver = true; s.combat = null; },
@@ -1256,13 +1258,16 @@ function settle(state, rng, events) {
  * @param {object} state
  * @param {{mes?: string, is_user?: boolean, is_system?: boolean, extra?: object}} message
  * @param {number} index
+ * @param {object[]|null} tags optional cached tags
+ * @param {number} legacyPartySize cap for unmarked messages and fixes
  */
-export function applyMessage(state, message, index, tags = null) {
+export function applyMessage(state, message, index, tags = null, legacyPartySize = state.maxPartySize) {
     const events = [];
     if (!message) return events;
     const isAi = !message.is_user && !isSystemMessage(message);
 
     if (isAi) {
+        const joinLimit = R.normalizePartySize(message.extra?.vohad_party_limit, legacyPartySize);
         const found = tags ?? parseTags(message.mes);
         if (found.length) state.usesEngine = true;
         const owedDrop = state.aftermath?.drop === true;
@@ -1277,7 +1282,7 @@ export function applyMessage(state, message, index, tags = null) {
             }
             const rng = makeRng(hashString(`${index}|${n}|${tag.raw}`));
             if (state.gameOver && tag.name !== 'GAME_OVER') return;
-            HANDLERS[tag.name]?.(state, tag.data, rng, events);
+            HANDLERS[tag.name]?.(state, tag.data, rng, events, joinLimit);
         });
         const rng = makeRng(hashString(`${index}|settle|${message.mes ?? ''}`));
         settle(state, rng, events);
@@ -1285,12 +1290,37 @@ export function applyMessage(state, message, index, tags = null) {
 
     const fixes = message.extra?.vohad_fixes;
     if (Array.isArray(fixes)) {
-        fixes.forEach((fix, n) => applyFix(state, fix, makeRng(hashString(`${index}|fix|${n}`)), events));
+        fixes.forEach((fix, n) => applyFix(state, fix, makeRng(hashString(`${index}|fix|${n}`)), events, legacyPartySize));
         settle(state, makeRng(hashString(`${index}|fixsettle`)), events);
     }
     if (state.aftermath && state.aftermath.at == null) state.aftermath.at = index;
     if (isAi) state.lastEvents = events;
     return events;
+}
+
+/**
+ * Records the recruitment cap for a newly received AI reply (and its active swipe).
+ * Old unmarked replies used the original four-member cap. A continuation keeps the
+ * limit of the reply it extends so its existing JOINs don't change retroactively.
+ */
+export function rememberPartyLimit(message, maxPartySize, type) {
+    if (!message || message.is_user || isSystemMessage(message)) return false;
+    const limit = type === 'continue'
+        ? R.normalizePartySize(message.extra?.vohad_party_limit)
+        : R.normalizePartySize(maxPartySize);
+    const swipe = message.swipe_info?.[message.swipe_id];
+    const previous = message.extra?.vohad_party_limit;
+    const swipePrevious = swipe?.extra?.vohad_party_limit;
+    // No metadata is needed for the original default unless replacing an old value.
+    if (limit === R.DEFAULT_PARTY_SIZE && previous == null && swipePrevious == null) return false;
+    if (previous === limit && (!swipe || swipePrevious === limit)) return false;
+    message.extra ??= {};
+    message.extra.vohad_party_limit = limit;
+    if (swipe && typeof swipe === 'object') {
+        swipe.extra ??= {};
+        swipe.extra.vohad_party_limit = limit;
+    }
+    return true;
 }
 
 // ---------- random encounters ----------
@@ -1377,19 +1407,20 @@ function encounterAfter(state, message, wasFighting, answered = null) {
  * `battle` maps each message that belongs to a fight to 'reply' (the AI reply that starts,
  * continues or ends it) or 'command' (a player message sent during it), for the battle look.
  * @param {object[]} chat
- * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap, cache?: object, encounters?: object|null}} options
+ * @param {{pcName?: string, baseMaxHp?: number, currency?: string, maxPartySize?: number, legacyPartySize?: number, upTo?: number, tagCache?: WeakMap, cache?: object, encounters?: object|null}} options
  *   `encounters`: rules from resolveEncounterRules(), or null for no random encounters
  */
 export function replayChat(chat, options = {}) {
     const last = Math.min(options.upTo ?? Infinity, (chat?.length ?? 0) - 1);
-    const { pcName, baseMaxHp, currency, noGameOver, encounters, carry } = options;
+    const { pcName, baseMaxHp, currency, noGameOver, encounters, carry, maxPartySize } = options;
+    const legacyPartySize = R.normalizePartySize(options.legacyPartySize, R.normalizePartySize(maxPartySize));
     return replayMessages(chat, last, {
         cache: options.cache,
-        settings: { pcName, baseMaxHp, currency, noGameOver, encounters, carry },
+        settings: { pcName, baseMaxHp, currency, noGameOver, encounters, carry, maxPartySize, legacyPartySize },
         metadata(message) {
             const extra = message?.extra;
-            if (!message?.is_user && !extra?.vohad_fixes && extra?.vohad_enc_told == null) return;
-            return JSON.stringify([message?.send_date, extra?.vohad_fixes, extra?.vohad_encounter, extra?.vohad_enc_told]);
+            if (!message?.is_user && !extra?.vohad_fixes && extra?.vohad_enc_told == null && extra?.vohad_party_limit == null) return;
+            return JSON.stringify([message?.send_date, extra?.vohad_fixes, extra?.vohad_encounter, extra?.vohad_enc_told, extra?.vohad_party_limit]);
         },
         create() {
             const state = createState(options);
@@ -1410,7 +1441,7 @@ export function replayChat(chat, options = {}) {
             }
             const fighting = Boolean(state.combat);
             if (options.encounters && message?.is_user && !fighting && !state.gameOver) encounterOnUser(state, message, index, options.encounters);
-            const happened = applyMessage(state, message, index, tags);
+            const happened = applyMessage(state, message, index, tags, legacyPartySize);
             if (message) encounterAfter(state, message, fighting, index > 0 ? chat[index - 1] : null);
             if (happened.length) events.set(index, happened);
             if (message && !isSystemMessage(message)) {

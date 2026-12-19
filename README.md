@@ -47,7 +47,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 **Setup**
 1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The **VOHAD v4 Standalone Basic** preset does not write engine tags.
 2. Open **Extensions → VOHAD Companion → Combat Engine** and tick **Enable combat engine**.
-3. Optional: set the starting max HP and a currency name (leave it blank and the AI names one in its first reply; until then amounts read as "money"), and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
+3. Optional: set the starting max HP, **Maximum party size** (1–12 total members including your PC; default 4), and a currency name (leave it blank and the AI names one in its first reply; until then amounts read as "money"), and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead. Lowering the party limit keeps your existing companions but blocks new recruits until there is room. The limit applies to new replies and manual joins; old rolls and accepted/rejected joins stay as played.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
 
 **How a turn works**

@@ -8,7 +8,15 @@ export const BATTLE_CLASSES = [
     'BATTLE OF HOPES AND DREAMS',
 ];
 
-export const MAX_COMPANIONS = 3;
+export const DEFAULT_PARTY_SIZE = 4; // Including the player character.
+export const MAX_PARTY_SIZE = 12;
+export const MAX_COMPANIONS = DEFAULT_PARTY_SIZE - 1; // Legacy default; recruitment uses the configured cap.
+
+export function normalizePartySize(value, fallback = DEFAULT_PARTY_SIZE) {
+    if (value == null || (typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return fallback;
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.min(MAX_PARTY_SIZE, Math.max(1, Math.round(number))) : fallback;
+}
 export const KILLS_PER_LV = 3;
 export const HP_PER_LV = 4;
 export const DEFAULT_PC_MAX_HP = 20;

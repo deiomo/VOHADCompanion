@@ -2,7 +2,8 @@
 
 import { extension_prompt_roles, extension_prompt_types, saveSettingsDebounced } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
-import { replayChat, findMember, snapshotState } from './engine/core.js';
+import { replayChat, findMember, snapshotState, rememberPartyLimit } from './engine/core.js';
+import { DEFAULT_PARTY_SIZE, normalizePartySize } from './engine/rules.js';
 import { buildStatePrompt, fxStateFromEngine } from './engine/prompt.js';
 import { gateMessages, rulePhases } from './engine/ruleGate.js';
 import { findChoices } from './engine/choices.js';
@@ -19,6 +20,7 @@ const replayCache = {};
 export const ENGINE_DEFAULTS = {
     enabled: false,
     baseMaxHp: 20,
+    maxPartySize: DEFAULT_PARTY_SIZE,
     // Blank: the AI names the setting's currency (VOHD_SETUP), or it reads as "money".
     currency: '',
     sendOnClick: true,
@@ -160,6 +162,9 @@ export function computeEngine(upTo) {
     return replayChat(context.chat ?? [], {
         pcName: context.name1,
         baseMaxHp: Number(settings.baseMaxHp) || ENGINE_DEFAULTS.baseMaxHp,
+        maxPartySize: normalizePartySize(settings.maxPartySize),
+        // Existing unmarked chat messages were played under the old four-member cap.
+        legacyPartySize: DEFAULT_PARTY_SIZE,
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
         encounters: resolveEncounterRules(battles.encounters, battles.nsfw),
@@ -168,6 +173,15 @@ export function computeEngine(upTo) {
         tagCache,
         cache: replayCache,
     });
+}
+
+/** Store the cap with new replies before replaying them, so changing it never rewrites history. */
+export function onPartyMessageReceived(messageId, type) {
+    if (!isOn()) return;
+    const context = getContext();
+    if (rememberPartyLimit(context.chat?.[Number(messageId)], engineSettings().maxPartySize, type)) {
+        Promise.resolve(context.saveChat?.()).catch((error) => console.warn('[VOHAD Companion] Could not save the party limit.', error));
+    }
 }
 
 /** What Copy debug info reports about the engine (null when it's off). */
@@ -392,7 +406,9 @@ async function addFix(fix) {
     const message = context.chat?.[context.chat.length - 1];
     if (!message) throw new Error('Start a chat first.');
     message.extra ??= {};
-    message.extra.vohad_fixes = [...(message.extra.vohad_fixes ?? []), fix];
+    // Keep each manual recruitment's original cap too, even on an older reply.
+    const recorded = fix.op === 'join' ? { ...fix, partyLimit: normalizePartySize(engineSettings().maxPartySize) } : fix;
+    message.extra.vohad_fixes = [...(message.extra.vohad_fixes ?? []), recorded];
     await context.saveChat();
     refreshEngine();
 }
