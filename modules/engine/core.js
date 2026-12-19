@@ -257,6 +257,26 @@ export function activeEnemies(state) {
     return state.combat ? state.combat.enemies.filter((enemy) => enemy.state === 'active') : [];
 }
 
+export function canSpare(combat, enemy) {
+    return combat.cls !== 'CLIMAX BATTLE' && enemy.state === 'active' && enemy.mercy >= 100;
+}
+
+/** Preview a certain SPARE for the prompt only. The reply's tag still commits the action. */
+export function previewSpare(state, message) {
+    if (!message || state.combat?.phase !== 'player' || state.gameOver) return null;
+    const match = String(message).trim().match(/^(?:\[(.+?)\]\s*)?(?:I\s+)?SPARE\b\s*(?:→|->|:)?\s*(.*)$/i);
+    if (!match) return null;
+    const actor = currentActor(state);
+    if (!actor || (match[1] && norm(match[1]) !== norm(actor.name))) return null;
+    const enemies = activeEnemies(state);
+    const key = norm(match[2]);
+    // Never guess a partial name or select between multiple unnamed targets.
+    const target = key ? enemies.find((enemy) => norm(enemy.name) === key)
+        : !match[2] && enemies.length === 1 ? enemies[0] : null;
+    if (!target || !canSpare(state.combat, target)) return null;
+    return { target, remaining: enemies.filter((enemy) => enemy !== target) };
+}
+
 export function currentActor(state) {
     const combat = state.combat;
     if (!combat || combat.phase !== 'player') return null;
@@ -684,7 +704,7 @@ function doSpare(state, data, events) {
     if (target) {
         if (state.combat.cls === 'CLIMAX BATTLE') {
             say(events, 'warn', `SPARE failed: MERCY is locked in a CLIMAX BATTLE.`);
-        } else if (target.mercy >= 100) {
+        } else if (canSpare(state.combat, target)) {
             target.state = 'spared';
             say(events, 'good', `${actor.name} spared ${target.name}.`);
         } else {
@@ -709,6 +729,12 @@ function doAttack(state, data, rng, events) {
         return;
     }
     const named = data.attacker ?? data.enemy ?? data.from;
+    // Check the full roster before fuzzy matching or redirecting to another active foe.
+    const key = norm(named);
+    if (key && combat.enemies.some((enemy) => enemy.state === 'spared' && norm(enemy.name) === key)) {
+        say(events, 'info', `Ignored attack from spared enemy "${cleanText(named)}".`);
+        return;
+    }
     let attacker = findEnemy(combat, named, { activeOnly: true });
     let redirected = false;
     if (!attacker || !canAttack(state, attacker)) {

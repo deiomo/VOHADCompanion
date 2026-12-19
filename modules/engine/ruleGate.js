@@ -3,7 +3,7 @@
 // and the extension drops the blocks whose phases don't match this reply. The rules stay in the
 // preset, so editing them needs no extension update. Blocks without markers are always sent.
 
-import { activeEnemies, waitingMembers } from './core.js';
+import { activeEnemies, previewSpare, waitingMembers } from './core.js';
 
 /** Phases a block can name. "combat" matches any reply during a fight. */
 export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'attack', 'defense', 'climax'];
@@ -33,7 +33,11 @@ export function rulePhases(state, playerMessage = '') {
         phases.add('turn');
         // The last party turn (or a Team ACT that may use up the round) also asks for the enemy attacks.
         const waiting = waitingMembers(state).length;
-        if (waiting <= 1 || /\bteam\b/i.test(String(playerMessage ?? ''))) phases.add('attack');
+        const spare = previewSpare(state, playerMessage);
+        const attacksDue = spare
+            ? spare.remaining.length > 0 && waiting === 1
+            : waiting <= 1 || /\bteam\b/i.test(String(playerMessage ?? ''));
+        if (attacksDue) phases.add('attack');
     } else if (combat.phase === 'enemy') {
         phases.add('attack');
     } else {
