@@ -57,6 +57,45 @@ function ensureOverlayRoot() {
     return overlayRoot;
 }
 
+// Persistent Duskfall overlays are above the chat and floating HUD. Cut out the HUD's
+// actual rectangle, even while it is being dragged, resized, docked or redrawn.
+let hudCutoutFrame = null;
+let lastHudCutout = '';
+
+function updateHudCutout() {
+    const hud = document.getElementById('vohad-hud');
+    const rect = hud?.getBoundingClientRect();
+    const viewport = overlayRoot.getBoundingClientRect();
+    let cutout = '';
+    if (rect?.width && rect.height) {
+        const x1 = Math.max(0, Math.floor(rect.left - viewport.left));
+        const y1 = Math.max(0, Math.floor(rect.top - viewport.top));
+        const x2 = Math.min(Math.ceil(viewport.width), Math.ceil(rect.right - viewport.left));
+        const y2 = Math.min(Math.ceil(viewport.height), Math.ceil(rect.bottom - viewport.top));
+        if (x2 > x1 && y2 > y1) {
+            // An even-odd polygon cuts a rectangular hole out of the full-screen overlay.
+            cutout = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x1}px ${y2}px, ${x2}px ${y2}px, ${x2}px ${y1}px, ${x1}px ${y1}px, 0 0)`;
+        }
+    }
+    if (cutout !== lastHudCutout) {
+        if (cutout) overlayRoot.style.setProperty('--vohad-hud-cutout', cutout);
+        else overlayRoot.style.removeProperty('--vohad-hud-cutout');
+        lastHudCutout = cutout;
+    }
+    hudCutoutFrame = requestAnimationFrame(updateHudCutout);
+}
+
+function syncHudCutout(enabled) {
+    if (enabled) {
+        if (hudCutoutFrame === null) updateHudCutout();
+        return;
+    }
+    if (hudCutoutFrame !== null) cancelAnimationFrame(hudCutoutFrame);
+    hudCutoutFrame = null;
+    overlayRoot?.style.removeProperty('--vohad-hud-cutout');
+    lastHudCutout = '';
+}
+
 function randomBetween(min, max) {
     return min + Math.random() * (max - min);
 }
@@ -196,6 +235,8 @@ export function updateVisualFxForState(state, prevState, settings) {
     ensureOverlayRoot();
     document.body.dataset.vohadTheme = resolveVisualTheme(fx.theme);
 
+    syncHudCutout(state.inCombat && document.body.dataset.vohadTheme === 'duskfall' && (fx.ambientOverlays || state.isDefense));
+
     if (state.inCombat) {
         const battleClass = state.battleClass || 'NORMAL BATTLE';
         document.body.classList.add('vohad-combat-active');
@@ -227,6 +268,7 @@ export function updateVisualFxForState(state, prevState, settings) {
 }
 
 export function clearVisualFx() {
+    syncHudCutout(false);
     for (const key of Object.keys(timers)) clearTimeout(timers[key]);
     if (overlayRoot) {
         for (const el of overlayRoot.querySelectorAll('.active')) el.classList.remove('active');
