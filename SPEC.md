@@ -32,5 +32,8 @@ When the Combat Engine is on and the chat contains engine tags, the phase and ou
    - `worldTrackers.js` runs the update after `MESSAGE_RECEIVED` every N replies (0 = manual), never during combat, through `ConnectionManagerRequestService.sendRequest` for a chosen profile or `generateRaw` for the current connection. The generate interceptor waits for a running update (max 2 minutes) and injects the block (depth 1 by default).
    - `worldUi.js` draws the scene bar above the chat box and the codex popup with DOM calls and `textContent` only.
 
+## Prompt format
+Companion follows the preset's Voyage MD style with `## Rule:` headings and short instructions. Keep the literal `[VOHAD ENGINE]`, `YOUR JOB THIS REPLY` and `[VOHAD WORLD]` labels referenced by Fancy. Story replies still report events with `VOHD_*` tags. The separate tracker request includes a compact JSON example and expects one JSON object in reply.
+
 ## Replay performance
 Combat and World Trackers each keep one result and one in-memory checkpoint for the current chat in `modules/replay.js`. Each replay checks message text, roles, relevant message extras and settings. An unchanged request reuses the read-only result. A new turn or a change near the end can resume from the checkpoint. Earlier edits, a different chat or changed replay settings trigger a full replay. No cache data is written to the chat.
