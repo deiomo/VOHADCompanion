@@ -4,6 +4,7 @@
 // or from sheets the story AI still writes in its replies.
 
 import { hashString } from '../engine/core.js';
+import { replayMessages } from '../replay.js';
 import { isSystemMessage, nameKey } from '../engine/text.js';
 
 export const SCENE_FIELDS = ['region', 'location', 'date', 'time', 'weather', 'npcs', 'tasks', 'ooc', 'zone'];
@@ -142,13 +143,27 @@ export function shortName(name) {
 
 const isOneWord = (name) => !/\s/.test(String(name ?? '').trim());
 
+// Name keys per entity, worked out again only when its name or nickname changes (replays are hot).
+const keyCache = new WeakMap();
+
+function entityKeys(entity) {
+    const cached = keyCache.get(entity);
+    if (cached && cached.name === entity.name && cached.nickname === entity.nickname) return cached;
+    const keys = { name: entity.name, nickname: entity.nickname, full: norm(entity.name), nick: norm(entity.nickname), short: norm(shortName(entity.name)) };
+    keyCache.set(entity, keys);
+    return keys;
+}
+
 function findEntity(list, entity) {
     // The same name first, so a nickname that matches another entry never renames it into a duplicate.
     const name = norm(entity.name);
-    const exact = name && list.find((item) => norm(item.name) === name);
+    const exact = name && list.find((item) => entityKeys(item).full === name);
     if (exact) return exact;
     const keys = [name, norm(entity.nickname)].filter(Boolean);
-    return list.find((item) => keys.includes(norm(item.name)) || (item.nickname && keys.includes(norm(item.nickname))));
+    return list.find((item) => {
+        const { full, nick } = entityKeys(item);
+        return keys.includes(full) || keys.includes(nick);
+    });
 }
 
 /**
@@ -158,13 +173,13 @@ function findEntity(list, entity) {
 function findByShortName(list, entity) {
     if (isOneWord(entity.name)) {
         const key = norm(entity.name);
-        const matches = list.filter((item) => norm(shortName(item.name)) === key);
+        const matches = list.filter((item) => entityKeys(item).short === key);
         return matches.length === 1 ? { found: matches[0], keepName: true } : null;
     }
     const short = norm(shortName(entity.name));
     if (!short) return null;
-    const matches = list.filter((item) => isOneWord(item.name) && norm(item.name) === short);
-    const longer = list.filter((item) => norm(shortName(item.name)) === short);
+    const matches = list.filter((item) => entityKeys(item).full === short && isOneWord(item.name));
+    const longer = list.filter((item) => entityKeys(item).short === short);
     return matches.length === 1 && !longer.length ? { found: matches[0], keepName: false } : null;
 }
 
@@ -216,22 +231,11 @@ function mergeEntities(list, entries, max, at, { shortNames = false, protect = n
 const MAJOR_SCENES = 3;
 const MAX_PENDING = 300;
 
-// Name keys per NPC object, worked out again only when its name or nickname changes (replays are hot).
-const keyCache = new WeakMap();
-
-function npcKeys(npc) {
-    const cached = keyCache.get(npc);
-    if (cached && cached.name === npc.name && cached.nickname === npc.nickname) return cached;
-    const keys = { name: npc.name, nickname: npc.nickname, full: norm(npc.name), nick: norm(npc.nickname), short: norm(shortName(npc.name)) };
-    keyCache.set(npc, keys);
-    return keys;
-}
-
 /** How many NPCs share each first word, so a shared one ("Jimble" for two Jimbles) is never a label. */
 function shortCounts(list) {
     const counts = new Map();
     for (const npc of list) {
-        const { short } = npcKeys(npc);
+        const { short } = entityKeys(npc);
         if (short) counts.set(short, (counts.get(short) ?? 0) + 1);
     }
     return counts;
@@ -239,7 +243,7 @@ function shortCounts(list) {
 
 /** The keys an NPC answers to: name, nickname and, when no other NPC shares it, the first word. */
 function npcLabels(npc, counts) {
-    const { full, nick, short } = npcKeys(npc);
+    const { full, nick, short } = entityKeys(npc);
     const labels = [];
     if (full) labels.push(full);
     if (nick && nick !== full) labels.push(nick);
@@ -252,7 +256,7 @@ function labelIndex(list) {
     const counts = shortCounts(list);
     const index = new Map();
     for (const npc of list) {
-        const { full } = npcKeys(npc);
+        const { full } = entityKeys(npc);
         if (full && !index.has(full)) index.set(full, npc);
     }
     for (const npc of list) {
@@ -551,42 +555,50 @@ export function snapshotWorld(world) {
  * Rebuilds the world from the chat. Returns the world and how many AI replies came after the
  * last tracker call (so the caller can decide when the next one is due).
  * @param {Array} chat
- * @param {{upTo?: number, readSheets?: boolean, skipStoredAt?: number, sheetCache?: WeakMap, start?: object, tiers?: object}} options
+ * @param {{upTo?: number, readSheets?: boolean, skipStoredAt?: number, sheetCache?: WeakMap, cache?: object, start?: object, tiers?: object}} options
  *   `tiers`: {party, foes, pins} for NPC tiers (see tierNames); minor NPCs are dropped first at the cap
  */
-export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null, start = null, tiers = null } = {}) {
-    const world = createWorld();
+export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStoredAt = -1, sheetCache = null, cache = null, start = null, tiers = null } = {}) {
     const names = tierNames(tiers ?? {});
-    // A carried snapshot (chat metadata): cleaned like any update, and older than every message.
-    if (start) applyUpdate(world, normalizeUpdate(start), -1, names);
-    let lastTracked = -1;
-    let repliesSince = 0;
     const last = Math.min(upTo, (chat?.length ?? 0) - 1);
-    for (let index = 0; index <= last; index++) {
-        const message = chat[index];
-        if (!message || message.is_user || isSystemMessage(message)) continue;
-        repliesSince++;
-        if (readSheets) {
-            let sheets;
-            const cached = sheetCache?.get(message);
-            if (cached && cached.mes === message.mes) {
-                sheets = cached.sheets;
-            } else {
-                sheets = parseSheets(message.mes);
-                sheetCache?.set(message, { mes: message.mes, sheets });
+    return replayMessages(chat, last, {
+        cache,
+        settings: { readSheets, start, tiers },
+        metadata: (message, index) => index === skipStoredAt ? undefined : JSON.stringify(message?.extra?.vohad_world),
+        create() {
+            const world = createWorld();
+            // A carried snapshot is older than every message.
+            if (start) applyUpdate(world, normalizeUpdate(start), -1, names);
+            return { world, lastTracked: -1, repliesSince: 0 };
+        },
+        apply(result, message, index) {
+            if (!message || message.is_user || isSystemMessage(message)) return;
+            result.repliesSince++;
+            if (readSheets) {
+                let sheets;
+                const cached = sheetCache?.get(message);
+                if (cached && cached.mes === message.mes) {
+                    sheets = cached.sheets;
+                } else {
+                    sheets = parseSheets(message.mes);
+                    sheetCache?.set(message, { mes: message.mes, sheets });
+                }
+                if (sheets) applyUpdate(result.world, structuredClone(sheets), index, names);
             }
-            if (sheets) applyUpdate(world, structuredClone(sheets), index, names);
-        }
-        const stored = index === skipStoredAt ? null : storedUpdate(message);
-        if (stored) {
-            applyUpdate(world, stored, index, names);
-            lastTracked = index;
-            repliesSince = 0;
-        }
-    }
-    delete world.pending;
-    rankNpcs(world, names);
-    return { world, lastTracked, repliesSince };
+            const stored = index === skipStoredAt ? null : storedUpdate(message);
+            if (stored) {
+                applyUpdate(result.world, stored, index, names);
+                result.lastTracked = index;
+                result.repliesSince = 0;
+            }
+        },
+        finish(result) {
+            // Pending evidence is needed for later NPC sheets, so only strip it on the copy.
+            delete result.world.pending;
+            rankNpcs(result.world, names);
+            return result;
+        },
+    });
 }
 
 /** Message text without hidden sheets, tags or HTML, for the tracker AI to read. */

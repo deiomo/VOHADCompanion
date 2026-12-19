@@ -14,6 +14,7 @@ import { canFloat, defaultRect } from './hudWindow.js';
 
 const PROMPT_KEY = 'vohad_engine_state';
 const tagCache = new WeakMap();
+const replayCache = {};
 
 export const ENGINE_DEFAULTS = {
     enabled: false,
@@ -165,6 +166,7 @@ export function computeEngine(upTo) {
         carry: context.chatMetadata?.vohad_carry?.engine ?? null,
         upTo,
         tagCache,
+        cache: replayCache,
     });
 }
 
@@ -231,7 +233,7 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     const answering = chat[upTo];
     saveRoll(state, answering, upTo);
     // Writing as you (impersonate) or quietly is no time to spring an encounter.
-    const encounter = type === 'impersonate' || type === 'quiet' ? null : { zone: safeZone(upTo) };
+    const encounter = type === 'impersonate' || type === 'quiet' || !state.encounter?.pending ? null : { zone: safeZone(upTo) };
     markEncounterTold(state, answering, encounter);
     const playerMessage = answering?.is_user ? answering.mes : '';
     setPrompt(buildStatePrompt(state, { playerMessage, encounter }));
@@ -365,11 +367,15 @@ function draw() {
  */
 export function refreshEngine() {
     if (!isOn()) {
-        latest = null;
+        replayCache.current = null;
+        clearTimeout(renderTimer);
         phasesNow = null;
         setPrompt('');
-        removeHud();
-        renderMessageResults(new Map(), { enabled: false, battle: null, inBattle: false });
+        if (latest) {
+            latest = null;
+            removeHud();
+            renderMessageResults(new Map(), { enabled: false });
+        }
         return null;
     }
     latest = computeEngine();
@@ -608,6 +614,7 @@ export function initEngine(getSettings, { onCheck, zone, continueChat, debug } =
     });
     // Capture phase: SillyTavern's own arrow keys (swipes) must not see keys the HUD used.
     window.addEventListener('keydown', (event) => {
+        if (!/^(?:[1-9]|Escape|Arrow(?:Left|Right|Up|Down))$/.test(event.key)) return;
         if (isOn() && handleHudKey(event, { writing: isGenerating() })) event.stopPropagation();
     }, true);
     try {

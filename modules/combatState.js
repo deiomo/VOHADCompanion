@@ -19,6 +19,7 @@ export function parseCombatState(chat, stoppedMessages) {
         if (typeof message?.mes !== 'string' || message.is_user || isSystemMessage(message)) continue;
 
         const text = message.mes;
+        if (!text.includes('<!--')) continue;
         const markers = [...text.matchAll(/<!--\s*(VOHD_PLAYER_START|VOHD_DEFENSE_START|VOHD_RESULT_START|game_over)\s*-->/gi)];
         // Limit each field to its own block, even when a reply contains multiple phases.
         let end = text.length;

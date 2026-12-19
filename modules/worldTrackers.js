@@ -37,6 +37,7 @@ let latest = null;
 let lastReply = null;
 let drawTimer = null;
 const sheetCache = new WeakMap();
+const replayCache = {};
 
 function worldSettings() {
     return getSettingsRef().world ?? WORLD_DEFAULTS;
@@ -91,6 +92,7 @@ function compute(upTo, skipStoredAt) {
         skipStoredAt,
         readSheets: worldSettings().readSheets !== false,
         sheetCache,
+        cache: replayCache,
     });
 }
 
@@ -160,6 +162,9 @@ function scheduleDraw() {
 /** Recomputes the trackers from the chat and redraws (after chat events). */
 export function refreshWorld() {
     if (!isOn()) {
+        replayCache.current = null;
+        latest = null;
+        clearTimeout(drawTimer);
         setPrompt('');
         removeWorldBar();
         return;
@@ -275,15 +280,21 @@ export function updateWorldNow() {
 /** After a new story reply: update when enough replies have passed and no battle is on. */
 export function onWorldMessageReceived(messageId, type) {
     if (!isOn() || type === 'first_message') return;
+    const received = getContext().chat?.[Number(messageId)];
     setTimeout(() => {
+        if (!isOn() || pending || isInCombat()) return;
         const chat = getContext().chat ?? [];
         const index = Number(messageId);
         const message = chat[index];
-        if (!message || message.is_user || isSystemMessage(message) || index !== chat.length - 1) return;
-        refreshWorld();
+        if (!message || message !== received || message.is_user || isSystemMessage(message) || index !== chat.length - 1) return;
         const frequency = Math.max(0, Number(worldSettings().frequency) || 0);
-        if (frequency === 0 || storedUpdate(message) || isInCombat()) return;
-        if (latest && latest.repliesSince < frequency && latest.lastTracked >= 0) return;
+        if (frequency === 0 || storedUpdate(message)) return;
+        // The chat event already refreshed the bar and prompt. Only check the count if
+        // the tracker can actually skip this reply.
+        if (frequency > 1) {
+            const { repliesSince, lastTracked } = compute();
+            if (repliesSince < frequency && lastTracked >= 0) return;
+        }
         runUpdate(index);
     }, 50);
 }
@@ -297,7 +308,12 @@ export async function worldInterceptor(_chat, _contextSize, _abort, type) {
     const chat = getContext().chat ?? [];
     const redo = (type === 'swipe' || type === 'continue' || type === 'regenerate') && chat.length && !chat[chat.length - 1].is_user;
     if (pending && !redo && type !== 'quiet' && worldSettings().waitForUpdate !== false) {
-        await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, MAX_WAIT_MS))]);
+        let timer;
+        try {
+            await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(resolve, MAX_WAIT_MS); })]);
+        } finally {
+            clearTimeout(timer);
+        }
     }
     const end = redo ? chat.length - 2 : undefined;
     const { world } = compute(end);

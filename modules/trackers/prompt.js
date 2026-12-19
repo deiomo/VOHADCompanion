@@ -88,9 +88,13 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function isMentioned(entry, text) {
     if (!text) return false;
     // Japanese, Chinese and Thai don't put spaces between words: any occurrence counts there.
-    const found = (word, flags) => (NO_SPACES.test(word)
-        ? text.toLowerCase().includes(word.toLowerCase())
-        : new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}])`, flags).test(text));
+    const found = (word, flags) => {
+        if (NO_SPACES.test(word)) return text.toLowerCase().includes(word.toLowerCase());
+        // Most names are absent. Only compile the Unicode word boundaries for candidates.
+        const literal = escapeRegex(word);
+        if (!new RegExp(literal, flags).test(text)) return false;
+        return new RegExp(`(^|[^\\p{L}\\p{N}])${literal}(?=$|[^\\p{L}\\p{N}])`, flags).test(text);
+    };
     for (const label of [entry.name, entry.nickname]) {
         const value = String(label ?? '').trim();
         if (value.length >= 2 && found(value, 'iu')) return true;
