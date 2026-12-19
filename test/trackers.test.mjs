@@ -118,7 +118,7 @@ test('prompts: the tracker request lists what is known, the world block is short
     assert.match(request.content, /GM: Ada pours tea\./);
 
     const block = buildWorldPrompt(world);
-    assert.match(block, /^\[VOHAD WORLD:/);
+    assert.match(block, /^## Rule: \[VOHAD WORLD\]\nStay consistent\. Write no sheets\./);
     assert.match(block, /Scene: Vale › Inn \| Day 2 \| Night \| Zone: Safe/);
     assert.match(block, /NPCs present:\n\* Ada: anxious host/);
     assert.match(block, /Other known NPCs: Bram/);
@@ -218,7 +218,7 @@ test('during a battle the world block is short: scene, NPCs present and the plac
     })));
     const full = buildWorldPrompt(world);
     const battle = buildWorldPrompt(world, { battle: true });
-    assert.match(battle, /^\[VOHAD WORLD \(short, during battle\)/);
+    assert.match(battle, /^## Rule: \[VOHAD WORLD\] \(battle\)\nStay consistent\. Write no sheets\./);
     assert.match(battle, /Scene: Vale › Mossy Market \| Morning \| Drizzle$/m);
     assert.match(battle, /NPCs present:\n\* Jimble Pebblesworth: rule-obsessed/);
     assert.match(battle, /This place: stalls; busy/);
