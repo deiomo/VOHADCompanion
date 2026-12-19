@@ -4,7 +4,7 @@
 
 import { extension_prompt_roles, extension_prompt_types } from '../../../../../script.js';
 import { getContext } from '../../../../extensions.js';
-import { makeStored, readTrackerReply, replayWorld, snapshotWorld, storedUpdate, storyText } from './trackers/core.js';
+import { makeStored, readTrackerReply, replayWorld, snapshotWorld, storedUpdate, trackerText } from './trackers/core.js';
 import { isSystemMessage, nameKey } from './engine/text.js';
 import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
 import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
@@ -102,7 +102,8 @@ function mentionText(end) {
     const last = Math.min(chat.length - 1, end ?? chat.length - 1);
     const texts = [];
     for (let i = last; i >= 0 && texts.length < 2; i--) {
-        if (chat[i] && !isSystemMessage(chat[i])) texts.unshift(storyText(chat[i].mes, 3000));
+        const text = trackerText(chat, i, 3000);
+        if (text) texts.unshift(text);
     }
     return texts.join('\n');
 }
@@ -230,10 +231,17 @@ function runUpdate(index) {
         try {
             const { world } = compute(index, index);
             const count = Math.max(1, Math.min(30, Number(worldSettings().contextMessages) || WORLD_DEFAULTS.contextMessages));
-            const recent = chat.slice(Math.max(0, index - count + 1), index + 1)
-                .filter((m) => m && !isSystemMessage(m))
-                .map((m) => ({ name: m.is_user ? (context.name1 || 'Player') : (m.name || context.name2 || 'GM'), text: storyText(m.mes) }))
-                .filter((entry) => entry.text);
+            const recent = [];
+            for (let i = Math.max(0, index - count + 1); i <= index; i++) {
+                const m = chat[i];
+                const text = trackerText(chat, i);
+                // A reply consisting only of suggestions supplies no new event to track.
+                if (i === index && !text) {
+                    setStatus('idle');
+                    return;
+                }
+                if (text) recent.push({ name: m.is_user ? (context.name1 || 'Player') : (m.name || context.name2 || 'GM'), text });
+            }
             const reply = await requestTrackers(buildTrackerRequest(world, recent));
             lastReply = reply;
             const { update, truncated } = readReply(reply);

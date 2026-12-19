@@ -277,6 +277,29 @@ export function previewSpare(state, message) {
     return { target, remaining: enemies.filter((enemy) => enemy !== target) };
 }
 
+/** A Team ACT sent from the HUD ("[A + B] TEAM ACT → ..."), if every member named can still act. */
+function previewTeam(state, text) {
+    const match = String(text ?? '').match(/^\s*\[([^\]]+)\]\s*TEAM ACT\b/i);
+    if (!match) return null;
+    const members = [...new Set(match[1].split('+').map((name) => findMember(state, name.trim())))];
+    const waiting = waitingMembers(state);
+    if (members.length < 2 || members.some((m) => !m || !waiting.includes(m))) return null;
+    const actor = currentActor(state);
+    return members.includes(actor) ? members : [actor, ...members];
+}
+
+/** Keep the prompt, defense history and preset blocks in sync with the turns this action spends. */
+export function previewTurn(state, message) {
+    if (state.combat?.phase !== 'player' || state.gameOver) return { attacksDue: state.combat?.phase === 'enemy' };
+    const spare = previewSpare(state, message);
+    const waiting = waitingMembers(state).length;
+    if (spare) return { spare, attacksDue: spare.remaining.length > 0 && waiting === 1 };
+    const team = previewTeam(state, message);
+    // A free-form Team ACT might use every turn. Keep the attack format available if ambiguous.
+    const attacksDue = team ? team.length === waiting : waiting <= 1 || /\bteam\b/i.test(String(message ?? ''));
+    return { team, attacksDue };
+}
+
 export function currentActor(state) {
     const combat = state.combat;
     if (!combat || combat.phase !== 'player') return null;

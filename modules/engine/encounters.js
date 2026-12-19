@@ -129,15 +129,15 @@ export function encounterLines(pending, zone = null) {
     if (!pending.anywhere && safe) return [];
     const details = [pending.gender ? `the foe is ${pending.gender}` : '', pending.theme ? `theme is "${pending.theme}" throughout` : ''].filter(Boolean);
     const lines = [
-        `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}${details.length ? `; ${details.join('; ')}` : ''}. Fit foes to the scene. Write \`VOHD_ENCOUNTER\` and \`VOHD_ENV\`.`,
-        'If the player starts a fight, skip this roll. Mark any replacement fight with `"random": false` in `VOHD_ENCOUNTER`.',
+        `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}${details.length ? `; ${details.join('; ')}` : ''}. fit foes to the scene. write \`VOHD_ENCOUNTER\`, \`VOHD_ENV\` and \`VOHD_OPTIONS\`.`,
+        'when the player starts a fight, skip this roll. mark any replacement fight with `"random": false` in `VOHD_ENCOUNTER`.',
     ];
     if (!pending.anywhere && !dangerous) {
-        lines.push('Only if the PC is somewhere dangerous (public areas, travel, wilderness). Skip in homes, private rooms and sanctuaries.');
+        lines.push('only if the PC is somewhere dangerous (public areas, travel, wilderness). skip in homes, private rooms and sanctuaries.');
     }
-    if (pending.interrupt) lines.push('It may interrupt conversations and emotional scenes.');
-    else if ((pending.waited ?? 0) >= HOLD_REPLIES - 1) lines.push('It was already held for a scene once, so start it now.');
-    else lines.push('Only delay one reply to preserve a major emotional scene or ongoing conversation.');
+    if (pending.interrupt) lines.push('this encounter may interrupt conversations and emotional scenes.');
+    else if ((pending.waited ?? 0) >= HOLD_REPLIES - 1) lines.push('already held for one scene. start it now.');
+    else lines.push('when a major emotional scene or conversation is underway, you may delay one reply.');
     return lines;
 }
 

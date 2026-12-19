@@ -8,18 +8,20 @@ const cut = (text, max) => {
     return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 };
 
-export const TRACKER_INSTRUCTIONS = `## Rule: VOHAD world update
-* Update the world from the newest message. Use only stated or clearly implied facts. Preserve exact names. Keep entries brief and omit unknown fields.
-* Return ONE JSON object only, from { to }. No Markdown or explanation.
+export const TRACKER_INSTRUCTIONS = `#### Tracker: VOHAD world update
+update from the newest message. use stated or clearly implied facts, exact names and brief entries. omit unknown fields.
+*  treat proposed actions as possibilities until chosen and resolved.
+*  return ONE JSON object only, from { to }, without Markdown or commentary.
 
-**Fields**
-* scene: full current scene. Time is Morning, Afternoon, Evening or Night. Zone is Safe at home or in private sanctuaries, otherwise Dangerous.
-* alife: track active threads on and off screen. Give full lists of 1–4 short entries each, or null for unchanged alife.
-* npcs, locations: new notable entries or changes only. Give the exact name plus new or changed fields only. Track NPC physiology, sociology and psychology.
-* NPC tier on creation or change: major for recurring or story-important characters, minor for passersby and random foes.
-* news: new facts or rumours only. Type is Fact or Rumour. Use [] for empty npcs, locations or news.
+**fields** :
+*  \`scene\`: full current scene. use Morning, Afternoon, Evening or Night. at home or in private sanctuaries use \`Safe\`, elsewhere \`Dangerous\`.
+*  \`alife\`: active threads on and off screen. when unchanged, use \`null\`. otherwise give full lists of 1–4 short entries each.
+*  \`npcs\`, \`locations\`: for new notable entries or changes, give the exact name and only new or changed fields. track NPC physiology, sociology and psychology.
+*  when creating or changing an NPC tier, use \`major\` for recurring or important characters and \`minor\` for passersby and random foes.
+*  \`news\`: add new facts or rumours only. use \`Fact\` or \`Rumour\`.
+*  when \`npcs\`, \`locations\` or \`news\` have no updates, use \`[]\`.
 
-**JSON format**
+**example** :
 {
 "scene":{"region":"","location":"","date":"Day 1, Monday","time":"Morning","weather":"","npcs":["names present"],"tasks":["objectives"],"ooc":"GM intentions and notes","zone":"Safe"},
 "alife":{"online":["NPC — location — activity in scene"],"offline":["NPC — location — activity elsewhere"],"goals":["NPC — goal"],"relations":["NPCs — relationship change"],"factions":["activity or conflict"],"developments":["significant change"]},
@@ -57,16 +59,16 @@ export function buildTrackerRequest(world, recent) {
         ...knownNpcLines(world.npcs),
         knownLine('Known locations', world.locations.slice(-40), (place) => place.name),
         knownLine('Recent news', world.news.slice(-8), (item) => `${item.name} (${item.type ?? 'Fact'})`),
-    ].map((line) => `* ${line}`).join('\n');
+    ].map((line) => `*  ${line}`).join('\n');
     const story = recent.map((entry) => `${entry.name}: ${entry.text}`).join('\n\n');
     return [
         { role: 'system', content: TRACKER_INSTRUCTIONS },
-        { role: 'user', content: `## Current trackers\n${current}\n\n## Story (oldest first)\n${story}\n\nReturn the tracker update as JSON only.` },
+        { role: 'user', content: `#### Tracker: current world\n${current}\n\n**story (oldest first)** :\n${story}\n\nreturn the tracker update as JSON only.` },
     ];
 }
 
 function npcSummary(npc) {
-    const name = `* ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}`;
+    const name = `*  ${npc.name}${npc.nickname ? ` ("${npc.nickname}")` : ''}`;
     // A minor NPC gets one short note: who they are at a glance.
     if (npc.major === false) return `${name} (minor): ${cut(npc.traits || npc.psychology || npc.physiology || 'no notes yet', 120)}`;
     const parts = [npc.psychology, npc.traits, npc.strengths && `strengths: ${npc.strengths}`, npc.weaknesses && `weaknesses: ${npc.weaknesses}`, npc.nemesis && `nemesis: ${npc.nemesis}`]
@@ -119,46 +121,46 @@ const MAX_RECENT_MINORS = 10;
  *   in it and the place are sent (world activity, news and the known lists wait until after).
  */
 export function buildWorldPrompt(world, { mentions = '', battle = false } = {}) {
-    const lines = [`## Rule: [VOHAD WORLD]${battle ? ' (battle)' : ''}\nStay consistent. Write no sheets.`];
+    const lines = [`#### Tracker: [VOHAD WORLD]${battle ? ' (battle)' : ''}\nfollow these facts. leave sheets to the tracker.`];
     const scene = world.scene;
     if (scene) {
         const where = [scene.region, scene.location].filter(Boolean).join(' › ');
         const parts = battle ? [where, scene.time, scene.weather] : [where, scene.date, scene.time, scene.weather, scene.zone && `Zone: ${scene.zone}`];
-        if (parts.some(Boolean)) lines.push(`Scene: ${parts.filter(Boolean).join(' | ')}`);
-        if (scene.npcs?.length) lines.push(`Present: ${scene.npcs.join(', ')}`);
-        if (!battle && scene.tasks?.length) lines.push(`Tasks: ${scene.tasks.join('; ')}`);
-        if (!battle && scene.ooc) lines.push(`GM notes: ${cut(scene.ooc, 300)}`);
+        if (parts.some(Boolean)) lines.push(`*  Scene: ${parts.filter(Boolean).join(' | ')}`);
+        if (scene.npcs?.length) lines.push(`*  Present: ${scene.npcs.join(', ')}`);
+        if (!battle && scene.tasks?.length) lines.push(`*  Tasks: ${scene.tasks.join('; ')}`);
+        if (!battle && scene.ooc) lines.push(`*  GM notes: ${cut(scene.ooc, 300)}`);
     }
     const alife = world.alife;
     if (alife && !battle) {
         const parts = Object.entries(alife).filter(([, list]) => list?.length).map(([key, list]) => `${key}: ${list.join('; ')}`);
-        if (parts.length) lines.push(`A-Life: ${cut(parts.join(' | '), 900)}`);
+        if (parts.length) lines.push(`*  A-Life: ${cut(parts.join(' | '), 900)}`);
     }
     const present = new Set((scene?.npcs ?? []).map(norm));
     const here = world.npcs.filter((npc) => [npc.name, npc.nickname, shortName(npc.name)].some((label) => label && present.has(norm(label))));
-    if (here.length) lines.push('NPCs present:', ...byTier(here, battle ? 4 : 6, battle ? 2 : 4).map(npcSummary));
+    if (here.length) lines.push('**NPCs present** :', ...byTier(here, battle ? 4 : 6, battle ? 2 : 4).map(npcSummary));
     // Newest first, so a recently met NPC wins over an old one with the same first name.
     const named = byTier(world.npcs.filter((npc) => !here.includes(npc) && isMentioned(npc, mentions)).reverse(), battle ? 2 : MAX_MENTIONED_NPCS, battle ? 1 : 2);
-    if (named.length) lines.push('NPCs just mentioned (not in the scene yet):', ...named.map(npcSummary));
+    if (named.length) lines.push('**NPCs just mentioned (off scene)** :', ...named.map(npcSummary));
     const others = world.npcs.filter((npc) => !here.includes(npc) && !named.includes(npc));
     if (others.length && !battle) {
         // Every major NPC stays in view however long ago they appeared; minor ones only while recent.
         const major = others.filter((npc) => npc.major !== false);
         const minor = others.filter((npc) => npc.major === false).slice(-MAX_RECENT_MINORS);
-        if (major.length) lines.push(`Other known NPCs: ${cut(major.slice(-MAX_KNOWN_MAJORS).map((npc) => npc.name).join(', '), 600)}`);
-        if (minor.length) lines.push(`${major.length ? 'Minor NPCs met recently' : 'Other known NPCs'}: ${cut(minor.map((npc) => npc.name).join(', '), 200)}`);
+        if (major.length) lines.push(`*  Other known NPCs: ${cut(major.slice(-MAX_KNOWN_MAJORS).map((npc) => npc.name).join(', '), 600)}`);
+        if (minor.length) lines.push(`*  ${major.length ? 'Minor NPCs met recently' : 'Other known NPCs'}: ${cut(minor.map((npc) => npc.name).join(', '), 200)}`);
     }
     const place = world.locations.find((loc) => scene && (norm(loc.name) === norm(scene.location) || (loc.nickname && norm(loc.nickname) === norm(scene.location))));
-    if (place) lines.push(`This place: ${cut([place.layout, place.atmosphere, place.alife].filter(Boolean).join('; '), battle ? 250 : 400)}`);
+    if (place) lines.push(`*  This place: ${cut([place.layout, place.atmosphere, place.alife].filter(Boolean).join('; '), battle ? 250 : 400)}`);
     if (battle) return lines.length > 1 ? lines.join('\n') : '';
     const places = world.locations.filter((loc) => loc !== place && isMentioned(loc, mentions)).reverse().slice(0, MAX_MENTIONED_PLACES);
     for (const loc of places) {
         const where = loc.region ? ` (${loc.region})` : '';
-        lines.push(`Mentioned place, ${loc.name}${where}: ${cut([loc.layout, loc.atmosphere, loc.alife].filter(Boolean).join('; ') || 'no notes yet', 300)}`);
+        lines.push(`*  Mentioned place, ${loc.name}${where}: ${cut([loc.layout, loc.atmosphere, loc.alife].filter(Boolean).join('; ') || 'no notes yet', 300)}`);
     }
-    if (world.locations.length) lines.push(`Known locations: ${cut(world.locations.slice(-20).map((loc) => loc.name).join(', '), 300)}`);
+    if (world.locations.length) lines.push(`*  Known locations: ${cut(world.locations.slice(-20).map((loc) => loc.name).join(', '), 300)}`);
     if (world.news.length) {
-        lines.push(`Recent news: ${world.news.slice(-3).map((item) => `[${item.type ?? 'Fact'}] ${item.name}: ${cut(item.event ?? '', 160)}`).join(' | ')}`);
+        lines.push(`*  Recent news: ${world.news.slice(-3).map((item) => `[${item.type ?? 'Fact'}] ${item.name}: ${cut(item.event ?? '', 160)}`).join(' | ')}`);
     }
     return lines.length > 1 ? lines.join('\n') : '';
 }
