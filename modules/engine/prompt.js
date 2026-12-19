@@ -58,7 +58,7 @@ function confusedNotes(state) {
         const wild = wildAttack(state, enemy);
         if (!wild || wild.kind === 'normal') return '';
         const what = { miss: 'misses everyone', self: 'hits itself', ally: `hits ${wild.target} instead` }[wild.kind];
-        return `${enemy.name} is CONFUSED: its attack goes wild and ${what} (the engine applies it). Narrate that and write no \`VOHD_ATTACK\` for ${enemy.name}.`;
+        return `${enemy.name} is CONFUSED: its attack goes wild and ${what} Narrate that and skip \`VOHD_ATTACK\` for ${enemy.name}.`;
     }).filter(Boolean);
 }
 
@@ -86,7 +86,7 @@ function attackLines(state, ask = ATTACK_ASK, attackers = false) {
     return [ask, attackers ? attackersNote(state) : '', afraidNote(state), ...confusedNotes(state)].filter(Boolean);
 }
 
-const NO_NUMBERS = 'Narrate the attempt only: no damage, HP or MERCY numbers, and no foe falling. The engine announces results.';
+const NO_NUMBERS = 'Narrate the attempt and the reactions; damage, HP, MERCY and who falls come in the results.';
 
 /** What the AI has to do in this reply, one instruction per line (bulleted by the caller). */
 function jobLines(state, playerMessage, encounter) {
@@ -99,7 +99,7 @@ function jobLines(state, playerMessage, encounter) {
         const after = state.aftermath;
         if (after) {
             const label = { victory: 'VICTORY', escape: 'ESCAPE', truce: 'TRUCE', defeat: 'DEFEAT (the party was overwhelmed; no game over)' }[after.outcome] ?? after.outcome;
-            lines.push(`The last battle just ended: ${label}.${after.gold ? ` The engine already added ${money(after.gold, state.currency)}.` : ''} Narrate the aftermath briefly.`);
+            lines.push(`The last battle just ended: ${label}.${after.gold ? ` ${money(after.gold, state.currency)} already added.` : ''} Narrate the aftermath briefly.`);
             if (after.drop) lines.push('An item dropped: invent one fitting item and add it with `VOHD_GIVE`.');
         }
         if (encounter) lines.push(...encounterLines(state.encounter?.pending, encounter.zone));
