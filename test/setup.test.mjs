@@ -19,15 +19,15 @@ const settings = (over = {}) => ({
 });
 const warnings = (result) => result.filter((r) => r.level === 'warn').map((r) => r.text);
 
-test('a matching Fancy setup has no warnings', () => {
+test('a matching VOHAD V5 setup has no warnings', () => {
     const result = checkSetup({
         settings: settings({ world: { enabled: true, profile: '' } }),
         mainApi: 'openai',
-        presetName: 'VOHAD v4 Fancy',
+        presetName: 'VOHAD V5',
         prompts: [on(ENGINE_TAGS), on(SCENE, false), on(ALIFE, false), on(EXTRA, false), on(COMPANION)],
     });
     assert.deepEqual(warnings(result), []);
-    assert.ok(result.some((r) => /Fancy/.test(r.text)));
+    assert.ok(result.some((r) => /VOHAD V5 \(engine tags\)/.test(r.text)));
 });
 
 test('flags the engine and its tags prompt out of step, both ways', () => {

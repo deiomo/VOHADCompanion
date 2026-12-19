@@ -6,13 +6,13 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 - **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss, Climax and Battle of Hopes and Dreams fights).
 - **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, Escape, Truce, and Game Over cues and a floating volume/mute pill.
 - **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward beside the chat, with a solid black battle HUD, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
-- **Combat Engine (optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
+- **Combat Engine (optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD V5** preset.
 - **World Trackers (optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
 ## Requirements
 - **SillyTavern 1.19.1 or newer.** Tested on 1.19.1. Older versions are untested.
 - **Chat Completion API.** The setup check warns about Text Completion.
-- **Combat Engine, Story choices, Continue in a new chat:** the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams). The Standalone Basic preset only works with the music, visual FX and Model Switcher.
+- **Combat Engine, Story choices, Continue in a new chat:** the **VOHAD V5** preset from [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams). The Standalone Basic preset only works with the music, visual FX and Model Switcher.
 - **Model Switcher and a separate model for World Trackers:** Connection Profiles, from SillyTavern's built-in Connection Manager.
 
 ## Installation in SillyTavern
@@ -35,7 +35,7 @@ Every battle class comes with a default track in the `audio/` folder: `normal_ba
 
 - **Preview** plays up to 12 seconds. Battle music continues silently until the preview stops.
 - **Default** restores one bundled track. Clear a field and leave it to silence that slot. Neither action deletes uploaded files.
-- Victory, escape and truce have separate banners and optional sounds in both Basic and Fancy. Older Basic results without a recognized `[OUTCOME]` still use Victory.
+- Victory, escape and truce have separate banners and optional sounds in both Basic and VOHAD V5. Older Basic results without a recognized `[OUTCOME]` still use Victory.
 - Move the volume slider above zero to unmute audio, even outside battle.
 
 During a battle, the floating audio controls mute the music and set the volume. If your browser blocks autoplay, tap **Play Battle Music** there.
@@ -45,7 +45,7 @@ During a battle, the floating audio controls mute the music and set the volume. 
 The combat engine moves VOHAD's game rules out of the AI and into the extension. The AI still writes the story and judges how well your actions and defenses work; the engine does all the numbers, so HP, MERCY and items can't drift.
 
 **Setup**
-1. Import the **VOHAD v4 Fancy Version (NEEDS VOHAD COMPANION)** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The **VOHAD v4 Standalone Basic** preset does not write engine tags.
+1. Import the **VOHAD V5** preset from the [Voyage of Hopes and Dreams](https://github.com/deiomo/VoyageOfHopesAndDreams) repository and select it. The **VOHAD v4 Standalone Basic** preset does not write engine tags.
 2. Open **Extensions → VOHAD Companion → Combat Engine** and tick **Enable combat engine**.
 3. Optional: set the starting max HP and a currency name (leave it blank and the AI names one in its first reply; until then amounts read as "money"), and tick **No game over on party wipe** if a lost fight should end in DEFEAT instead.
 4. Turn off the old battle-screen regex scripts for this preset; the HUD replaces them.
@@ -73,7 +73,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - **Why that number?** Results with a breakdown have a small **?** after them. Click (or hover) to see the math: the 1d6 roll, attack power, verdict, statuses and the final damage for FIGHT; the verdict's MERCY range, repeat penalty and status bonus for ACT; and how big an enemy attack could be before your defense.
 - **Status explanations:** status chips in the HUD (BURNING, CONFUSED, BOUND…) explain themselves. Hover one, or tap it on a phone, to see what it does in numbers. Statuses the engine doesn't run say that the AI decides what they do.
 - **Your last defenses:** in the defense phase, the HUD shows each targeted member's last two defenses (what they did and how it went), so you can see when you're about to repeat yourself.
-- **Only the rules a reply needs:** the Fancy preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,200 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
+- **Only the rules a reply needs:** the VOHAD V5 preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,200 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
 
 **Random encounters**
 
@@ -96,7 +96,7 @@ With the combat engine on, the extension rolls for random encounters instead of 
 
 **Story choices**
 
-Outside battles, when a reply ends with a numbered list of actions (the Fancy preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. A short line or two after the list, like a countdown or chapter line, is fine when the list follows a question such as *What will you do?*. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
+Outside battles, when a reply ends with a numbered list of actions (the VOHAD V5 preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. A short line or two after the list, like a countdown or chapter line, is fine when the list follows a question such as *What will you do?*. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
 
 **Continue in a new chat**
 
@@ -111,7 +111,7 @@ Each chat can have its own encounter mode and NSFW setting: a quiet slice-of-lif
 
 **NSFW Battles (18+)**
 
-These are for the Fancy preset's Horny Enemies / Degrees of Lewdity mode, and are off by default. While they're on, they replace the general theme list and the 50/50 gender pick:
+These are for the VOHAD V5 preset's Horny Enemies / Degrees of Lewdity mode, and are off by default. While they're on, they replace the general theme list and the 50/50 gender pick:
 - **Themes:** the mode's 44 themes are built in. Untick any you don't want; "Pervert that fits within context" (the AI picks a kink that suits the scene) keeps its ×28 weight. You can add your own lines with weights too.
 - **Male/female mix:** a slider sets it, from 0% to 100% female.
 - **Prerequisites:** NSFW Battles need Random Encounters on. The preset's Horny Enemies prompt and **No game over on party wipe** must both be on too. **Check my setup** flags anything missing.
@@ -154,7 +154,7 @@ Cheaper models often forget the hidden scene, A-Life, NPC, location and news she
 1. Open **Extensions → VOHAD Companion → World Trackers** and tick **Enable world trackers**.
 2. Choose **Update every N story replies**: 1 updates after every reply, 3 after every third, and 0 only when you press **↻**.
 3. Optional: pick a **Tracker connection profile** to run the tracker on a cheaper or faster model without switching your chat model. "Same as the chat" uses your current connection.
-4. In the **Fancy** preset, turn off **Scene Sheet**, **A-Life World Tracker** and **NPC, Location & News Sheets**, and turn on **🛰️ World Trackers by VOHAD Companion**.
+4. In the **VOHAD V5** preset, turn off **Scene Sheet**, **A-Life World Tracker** and **NPC, Location & News Sheets**, and turn on **🛰️ World Trackers by VOHAD Companion**.
 
 **How it works**
 - After a story reply, the extension sends the last few messages and the current trackers to the tracker model, which answers with a small JSON update. The update is saved on that message, so swipes, edits and deleted messages roll the trackers back correctly, and each swipe keeps its own.
