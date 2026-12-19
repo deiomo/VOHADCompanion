@@ -73,7 +73,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
 - **Why that number?** Results with a breakdown have a small **?** after them. Click (or hover) to see the math: the 1d6 roll, attack power, verdict, statuses and the final damage for FIGHT; the verdict's MERCY range, repeat penalty and status bonus for ACT; and how big an enemy attack could be before your defense.
 - **Status explanations:** status chips in the HUD (BURNING, CONFUSED, BOUND…) explain themselves. Hover one, or tap it on a phone, to see what it does in numbers. Statuses the engine doesn't run say that the AI decides what they do.
 - **Your last defenses:** in the defense phase, the HUD shows each targeted member's last two defenses (what they did and how it went), so you can see when you're about to repeat yourself.
-- **Only the rules a reply needs:** the VOHAD V5 preset marks which battle rules belong to which part of a fight. Story replies skip the battle rules (about 2,200 tokens), and each battle reply gets only the ones it needs. The rules stay in the preset, so you can still edit them there. Turn it off with **Send only the battle rules each reply needs**; then every rule is sent, as before.
+- **Send only the rules each reply needs** is on by default. Update Companion and re-import **VOHAD V5** to filter by turn and LV. Story turns keep the examples needed to open a battle. During combat, Companion skips story choices and sheet templates, then includes attack or defense instructions as needed. Turn the setting off to send every enabled rule.
 
 **Random encounters**
 
@@ -96,7 +96,9 @@ With the combat engine on, the extension rolls for random encounters instead of 
 
 **Story choices**
 
-Outside battles, when a reply ends with a numbered list of actions (the VOHAD V5 preset asks for one after *What will you do?*), the HUD shows them as buttons. Click one to send it. **×** hides them until the next reply. A short line or two after the list, like a countdown or chapter line, is fine when the list follows a question such as *What will you do?*. Lists inside the story (steps, menus, a list in the middle of a reply) are left alone. Turn it off with **Story choices as buttons** in the engine settings.
+Outside battles, the HUD turns numbered actions into buttons. Click one to send it. **×** hides them until the next reply. The V5 menu starts with *What will you do?* and may be followed by hidden tags or a short countdown or chapter line.
+
+World Trackers leave suggestions out of updates and NPC and location lookups. If you type a number such as **2**, the tracker receives the corresponding action from the previous V5 menu. The chat and HUD keep the full menu.
 
 **Continue in a new chat**
 

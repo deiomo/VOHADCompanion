@@ -114,7 +114,7 @@ test('party takes turns one at a time, then enemies attack, then a new round', (
     ({ state } = play(chat));
     assert.equal(state.combat.phase, 'player');
     assert.equal(currentActor(state).name, 'Ari');
-    assert.match(buildStatePrompt(state), /It is Ari's turn/);
+    assert.match(buildStatePrompt(state), /it is Ari's turn/);
     assert.match(buildStatePrompt(state), /last party turn/);
 
     chat.push(user('Ari acts'), ai(tag('FIGHT', { actor: 'Ari', target: 'Rock' })));
@@ -207,9 +207,9 @@ test('aftermath prompt asks for the dropped item, once', () => {
         if (state.aftermath?.drop) found = chat;
     }
     assert.ok(found, 'some seed drops an item');
-    assert.match(buildStatePrompt(play(found).state), /An item dropped/);
+    assert.match(buildStatePrompt(play(found).state), /an item dropped/);
     const after = play([...found, user('look'), ai('Nice.')]).state;
-    assert.doesNotMatch(buildStatePrompt(after), /An item dropped/);
+    assert.doesNotMatch(buildStatePrompt(after), /an item dropped/);
 });
 
 test('fixes stored on messages correct the state', () => {
@@ -324,22 +324,22 @@ test('a Team ACT from the HUD tells the AI who acts next, or to write the attack
     const start = ai(tag('ENCOUNTER', { enemies: [{ name: 'Bug', hp: 30 }] }) + tag('JOIN', { name: 'Ari', maxHp: 18 }) + tag('JOIN', { name: 'Bo', maxHp: 18 })
         + tag('ENV', { objects: [] }));
     const { state } = play([start]);
-    const job = (playerMessage) => buildStatePrompt(state, { playerMessage }).split('YOUR JOB THIS REPLY:\n')[1];
+    const job = (playerMessage) => buildStatePrompt(state, { playerMessage }).split('**YOUR JOB THIS REPLY** :\n')[1];
 
     const all = job('[Rowan + Ari + Bo] TEAM ACT → Bug: Sing together');
     assert.match(all, /Team ACT for Rowan \+ Ari \+ Bo/);
     assert.match(all, /"team":\["Rowan","Ari","Bo"\]/);
-    assert.match(all, /Nobody else acts this round.*VOHD_ATTACK/s);
+    assert.match(all, /all party turns are spent.*VOHD_ATTACK/s);
     assert.doesNotMatch(all, /VOHD_OPTIONS/);
 
     const two = job('[Rowan + Ari] TEAM ACT → Bug: Juggle');
-    assert.match(two, /Bo acts next: end with `VOHD_OPTIONS` of ACT ideas for Bo/);
+    assert.match(two, /Bo acts next\.\n\*  end with `VOHD_OPTIONS` for that member/);
     assert.doesNotMatch(two, /VOHD_ATTACK/);
 
     const solo = job('[Rowan] ACT → Bug: Wave');
-    assert.match(solo, /It is Rowan's turn/);
+    assert.match(solo, /it is Rowan's turn/);
     assert.match(solo, /Ari acts next/);
-    assert.match(solo, /A Team ACT instead/);
+    assert.match(solo, /when a Team ACT spends several turns/);
 
     // The engine agrees: after the full-party Team ACT nobody is left, so the enemies move next.
     const after = play([start, user('[Rowan + Ari + Bo] TEAM ACT → Bug: Sing together'),

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, readTrackerReply, replayWorld, storyText } from '../modules/trackers/core.js';
+import { applyUpdate, createWorld, makeStored, parseSheets, parseTrackerReply, readTrackerReply, replayWorld, storyText, trackerText } from '../modules/trackers/core.js';
+import { findChoices } from '../modules/engine/choices.js';
 import { buildTrackerRequest, buildWorldPrompt, isMentioned } from '../modules/trackers/prompt.js';
 
 const ai = (mes, extra) => ({ mes, is_user: false, extra });
@@ -118,9 +119,9 @@ test('prompts: the tracker request lists what is known, the world block is short
     assert.match(request.content, /GM: Ada pours tea\./);
 
     const block = buildWorldPrompt(world);
-    assert.match(block, /^## Rule: \[VOHAD WORLD\]\nStay consistent\. Write no sheets\./);
+    assert.match(block, /^#### Tracker: \[VOHAD WORLD\]\nfollow these facts\. leave sheets to the tracker\./);
     assert.match(block, /Scene: Vale › Inn \| Day 2 \| Night \| Zone: Safe/);
-    assert.match(block, /NPCs present:\n\* Ada: anxious host/);
+    assert.match(block, /\*\*NPCs present\*\* :\n\*  Ada: anxious host/);
     assert.match(block, /Other known NPCs: Bram/);
     assert.match(block, /This place: warm and creaky/);
     assert.match(block, /\[Rumour\] Mill fire/);
@@ -142,7 +143,7 @@ test('NPCs and places named in the latest story get full notes before they are i
     })));
 
     const block = buildWorldPrompt(world, { mentions: 'I go find Jimble at the mossy market, then ask the baker for bread.' });
-    assert.match(block, /NPCs just mentioned \(not in the scene yet\):\n\* Bram \("The Baker"\): gruff\n\* Jimble Pebblesworth: rule-obsessed; weaknesses: compliments/);
+    assert.match(block, /\*\*NPCs just mentioned \(off scene\)\*\* :\n\*  Bram \("The Baker"\): gruff\n\*  Jimble Pebblesworth: rule-obsessed; weaknesses: compliments/);
     assert.match(block, /Other known NPCs: Lady Lunchroom, Ann$/m);
     assert.match(block, /Mentioned place, Mossy Market \(Vale\): busy and damp/);
     assert.doesNotMatch(buildWorldPrompt(world), /just mentioned|Mentioned place/);
@@ -218,14 +219,14 @@ test('during a battle the world block is short: scene, NPCs present and the plac
     })));
     const full = buildWorldPrompt(world);
     const battle = buildWorldPrompt(world, { battle: true });
-    assert.match(battle, /^## Rule: \[VOHAD WORLD\] \(battle\)\nStay consistent\. Write no sheets\./);
+    assert.match(battle, /^#### Tracker: \[VOHAD WORLD\] \(battle\)\nfollow these facts\. leave sheets to the tracker\./);
     assert.match(battle, /Scene: Vale › Mossy Market \| Morning \| Drizzle$/m);
-    assert.match(battle, /NPCs present:\n\* Jimble Pebblesworth: rule-obsessed/);
+    assert.match(battle, /\*\*NPCs present\*\* :\n\*  Jimble Pebblesworth: rule-obsessed/);
     assert.match(battle, /This place: stalls; busy/);
     for (const gone of [/Tasks/, /GM notes/, /A-Life/, /Other known NPCs/, /Known locations/, /Recent news/]) assert.doesNotMatch(battle, gone);
     assert.ok(battle.length < full.length / 2 + 120, `${battle.length} vs ${full.length}`);
     // "Jimble" in the scene finds "Jimble Pebblesworth" even with no nickname saved.
-    assert.match(full, /NPCs present:\n\* Jimble Pebblesworth/);
+    assert.match(full, /\*\*NPCs present\*\* :\n\*  Jimble Pebblesworth/);
 });
 
 test('hidden replies keep their tracker updates; non-Latin names merge and are found', async () => {
@@ -241,4 +242,46 @@ test('hidden replies keep their tracker updates; non-Latin names merge and are f
     assert.deepEqual(world.npcs.map((n) => n.name), ['アリ', 'Дмитрий Волков', '李明']);
     assert.equal(isMentioned({ name: 'アリ' }, 'アリは笑った。'), true);
     assert.equal(isMentioned({ name: 'Дмитрий Волков' }, 'Вошёл Дмитрий Волков.'), true);
+});
+
+test('the HUD keeps a V5 menu, while only played events reach tracker updates and name lookup', () => {
+    const menu = [
+        '<!-- **scene**: Hidden -->',
+        'A bell rings.',
+        '**What will you do?**',
+        '1. Follow Moss to the Mill.',
+        '2. Ask **Ari** for help.',
+        '3. Duck.',
+        '4. Sing.',
+        '5. Eat the bell.',
+        '<!-- VOHD_GOLD {"amount":5} -->',
+    ].join('\r\n');
+    const chat = [ai(menu), { is_system: true, extra: { type: 'notice' } }, user('2'), ai('Ari nods.')];
+    assert.equal(findChoices(menu).length, 5);
+    const recent = chat.map((m, i) => ({ name: m.is_user ? 'PC' : 'GM', text: trackerText(chat, i) })).filter(m => m.text);
+    assert.deepEqual(recent.map(m => m.text), ['A bell rings.', '2 → Ask Ari for help.', 'Ari nods.']);
+    const [, request] = buildTrackerRequest(createWorld(), recent);
+    assert.match(request.content, /PC: 2 → Ask Ari for help\./);
+    assert.doesNotMatch(request.content, /Moss|Mill|Duck|Eat the bell|What will you do|VOHD_GOLD|Hidden/);
+    const world = createWorld();
+    applyUpdate(world, { npcs: [{ name: 'Ari', traits: 'singer' }, { name: 'Moss', traits: 'baker' }], locations: [{ name: 'Mill', atmosphere: 'dusty' }] });
+    const block = buildWorldPrompt(world, { mentions: recent.map(m => m.text).join('\n') });
+    assert.match(block, /Ari: singer/);
+    assert.doesNotMatch(block, /baker|dusty|Mentioned place/);
+    assert.equal(trackerText([ai(menu), user('option 1')], 1), 'option 1 → Follow Moss to the Mill.');
+    assert.equal(trackerText([ai(menu), user('9')], 1), '9');
+    assert.equal(trackerText([ai(menu), user('No.'), user('2')], 2), '2');
+    assert.equal(trackerText([user(menu)], 0), storyText(menu, 2500, { isUser: true }));
+    assert.match(trackerText([user(menu)], 0), /Eat the bell/);
+});
+
+test('menu filtering preserves short footers, prose, unrelated lists and the tail of a long scene', () => {
+    const menu = 'What will you do? 1. Swim. 2. Dive.';
+    assert.equal(storyText('At the lake. ' + menu), 'At the lake.');
+    assert.equal(storyText(menu), '');
+    assert.equal(storyText('At the lake.\n*What will you do?*\n1. Swim\n2. Dive\n\nDay 10'), 'At the lake.\n\nDay 10');
+    assert.equal(storyText('x'.repeat(3500) + ' The bell rings.\n' + menu, 15), '…The bell rings.');
+    for (const text of ['Inventory:\n1. Key\n2. Lantern', 'What will you do?\n1. Wait\n3. Leave', 'What will you do? I can help.\n1. Key\n2. Bell']) {
+        assert.equal(storyText(text), text);
+    }
 });

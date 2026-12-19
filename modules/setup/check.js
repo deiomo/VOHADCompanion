@@ -29,7 +29,7 @@ function findPrompt(prompts, { id, name }) {
         ?? prompts.find((p) => name && name.test(p.name ?? ''));
 }
 
-/** The Fancy preset's "Engine Tags" rule, found by name or by what it asks for. */
+/** The V5 preset's "Engine Tags" rule, found by name or by what it asks for. */
 function findEngineTags(prompts) {
     return prompts.find((p) => /engine tags/i.test(p.name ?? ''))
         ?? prompts.find((p) => /VOHD_[A-Z]+ \{/.test(p.content ?? '') && /\[VOHAD ENGINE\]/.test(p.content ?? ''));
@@ -166,8 +166,10 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         if (fancy && engineOn) checkEncounters(settings, prompts, chat, { ok, warn, info });
         if (fancy && engineOn && settings.engine?.trimRules !== false) {
             const marked = prompts.some((p) => p.enabled && /<!--\s*VOHAD rules:/i.test(p.content ?? ''));
-            if (marked) ok('Battle rules are sent only when a reply needs them.');
-            else info('This copy of the preset sends every battle rule with every reply. Re-import the latest VOHAD V5 preset to save about 2,000 tokens per story reply.');
+            const tiers = prompts.some((p) => p.enabled && /<!--\s*VOHAD rules:\s*lv\d+/i.test(p.content));
+            if (tiers) ok('Story, combat and LV rules are sent only when a reply needs them.');
+            else if (marked) ok('Battle rules are sent only when a reply needs them. Re-import the latest VOHAD V5 preset for story and LV filtering.');
+            else info('This copy of the preset sends every battle rule with every reply. Re-import the latest VOHAD V5 preset to filter rules by turn and LV.');
         }
     }
 

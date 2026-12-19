@@ -33,7 +33,15 @@ When the Combat Engine is on and the chat contains engine tags, the phase and ou
    - `worldUi.js` draws the scene bar above the chat box and the codex popup with DOM calls and `textContent` only.
 
 ## Prompt format
-Companion follows the preset's Voyage MD style with `## Rule:` headings and short instructions. Keep the literal `[VOHAD ENGINE]`, `YOUR JOB THIS REPLY` and `[VOHAD WORLD]` labels referenced by Fancy. Story replies still report events with `VOHD_*` tags. The separate tracker request includes a compact JSON example and expects one JSON object in reply.
+Companion and V5 use `#### Rule:` for instructions and `#### Tracker:` for world data and tracker tasks. Use `**section** :` and `*  ` bullets. Keep the literal `[VOHAD ENGINE]`, `YOUR JOB THIS REPLY` and `[VOHAD WORLD]` labels. Story replies put narration before optional choices and leave `VOHD_*` comments last. The separate tracker request strips V5 menus from GM history and resolves numeric player selections against the previous menu. It expects a single JSON object.
+
+Wrap conditional preset text in `<!-- VOHAD rules: attack, defense -->` and `<!-- /VOHAD rules -->`. Keep blocks separate. Any listed selector can enable a block.
+
+- `story` covers exploration, encounter openings and aftermath. `aftermath` adds result instructions.
+- `combat` covers a fight. `action` covers resolving a party action. `turn` shares item and menu formats between party actions and defense. `attack` covers the end of a round or a separate enemy reply. `defense` covers judging incoming attacks. `climax` covers both special battle classes.
+- `lv1`, `lv2`, `lv5`, `lv9`, `lv13` and `lv20` follow the atmosphere thresholds in `engine/rules.js`. With no known LV, all tiers remain available.
+
+Unmarked text and blocks with only unknown selectors stay in the prompt. Disabling filtering removes the markers and keeps all enabled instructions.
 
 ## Replay performance
 Combat and World Trackers each keep one result and one in-memory checkpoint for the current chat in `modules/replay.js`. Each replay checks message text, roles, relevant message extras and settings. An unchanged request reuses the read-only result. A new turn or a change near the end can resume from the checkpoint. Earlier edits, a different chat or changed replay settings trigger a full replay. No cache data is written to the chat.

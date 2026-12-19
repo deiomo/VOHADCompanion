@@ -28,7 +28,7 @@ export const ENGINE_DEFAULTS = {
     depth: 0,
     noGameOver: false,
     keyboard: true,
-    // Send only the battle rules (marked in the Fancy preset) that the next reply needs.
+    // Send only the marked V5 rules that match the next reply and current LV.
     trimRules: true,
     // Numbered choices at the end of a story reply become buttons in the HUD.
     storyChoices: true,
@@ -242,16 +242,16 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
 
 /**
  * Runs on every chat-completion request (CHAT_COMPLETION_PROMPT_READY): drops the marked
- * battle rules this reply doesn't need. With the engine or the option off, every rule is
+ * preset rules this reply doesn't need. With the engine or the option off, every rule is
  * sent and only the markers are removed.
  */
 export function gateRulePrompts(eventData) {
     try {
         const trim = isOn() && engineSettings().trimRules !== false && phasesNow;
         const removed = gateMessages(eventData?.chat, trim ? phasesNow : null);
-        if (trim && removed && !eventData?.dryRun) console.debug(`[VOHAD Companion] Rules for ${[...phasesNow].join(', ')}: skipped ${removed} characters of other battle rules.`);
+        if (trim && removed && !eventData?.dryRun) console.debug(`[VOHAD Companion] Rules for ${[...phasesNow].join(', ')}: skipped ${removed} characters of preset rules and markers.`);
     } catch (error) {
-        console.warn('[VOHAD Companion] Could not trim the battle rules; sending all of them.', error);
+        console.warn('[VOHAD Companion] Could not trim the preset rules, sending all of them.', error);
     }
 }
 

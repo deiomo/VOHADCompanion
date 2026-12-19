@@ -132,13 +132,22 @@ export function fightPower(lv, isPc = true) {
     return 3 + (isPc ? 3 : 2) * (lv - 1);
 }
 
+// Highest threshold first. The prompt label and the preset's lvN selector share these cutoffs.
+export const LV_TIERS = [
+    { min: 20, name: 'Genocide' },
+    { min: 13, name: 'Desolation' },
+    { min: 9, name: 'Dread' },
+    { min: 5, name: 'Tainted' },
+    { min: 2, name: 'Unease' },
+    { min: 1, name: 'Hopes & Dreams' },
+];
+
+export function lvTier(lv) {
+    return LV_TIERS.find((tier) => lv >= tier.min) ?? LV_TIERS.at(-1);
+}
+
 export function lvAtmosphere(lv) {
-    if (lv >= 20) return 'Genocide';
-    if (lv >= 13) return 'Desolation';
-    if (lv >= 9) return 'Dread';
-    if (lv >= 5) return 'Tainted';
-    if (lv >= 2) return 'Unease';
-    return 'Hopes & Dreams';
+    return lvTier(lv).name;
 }
 
 /** Reads loose AI wording into one key of a verdict table. */

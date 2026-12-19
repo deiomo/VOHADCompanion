@@ -1,12 +1,14 @@
-// Sends only the battle rules a reply needs. The Fancy preset wraps phase-specific rule prompts in
+// Sends only the rules a reply needs. V5 wraps conditional instructions in
 //   <!-- VOHAD rules: turn, defense --> ... <!-- /VOHAD rules -->
 // and the extension drops the blocks whose phases don't match this reply. The rules stay in the
 // preset, so editing them needs no extension update. Blocks without markers are always sent.
 
-import { activeEnemies, previewSpare, waitingMembers } from './core.js';
+import { activeEnemies, getLv, previewTurn } from './core.js';
+import { LV_TIERS, lvTier } from './rules.js';
 
-/** Phases a block can name. "combat" matches any reply during a fight. */
-export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'attack', 'defense', 'climax'];
+/** "combat" matches any fight. Each lvN selector names the first LV of an atmosphere tier. */
+const tiers = LV_TIERS.map(({ min }) => `lv${min}`);
+export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'action', 'attack', 'defense', 'climax', ...tiers];
 
 // The body can't contain another start marker, so a block whose end marker was deleted doesn't
 // swallow the next block: its start marker is dropped and its text is kept.
@@ -21,27 +23,24 @@ const LONE_MARKER = /<!--\s*\/?\s*VOHAD rules\b[^>]*-->[ \t]*\n?/gi;
  */
 export function rulePhases(state, playerMessage = '') {
     const phases = new Set();
+    if (Number.isFinite(state?.kills)) phases.add(`lv${lvTier(getLv(state)).min}`);
+    if (state?.gameOver) return phases;
     const combat = state?.combat;
-    if (!combat || state.gameOver) {
+    if (!combat) {
         phases.add('story');
-        if (state?.aftermath && !state.gameOver) phases.add('aftermath');
+        if (state?.aftermath) phases.add('aftermath');
         return phases;
     }
     phases.add('combat');
     if (combat.cls === 'CLIMAX BATTLE' || combat.cls === 'BATTLE OF HOPES AND DREAMS') phases.add('climax');
     if (combat.phase === 'player') {
         phases.add('turn');
-        // The last party turn (or a Team ACT that may use up the round) also asks for the enemy attacks.
-        const waiting = waitingMembers(state).length;
-        const spare = previewSpare(state, playerMessage);
-        const attacksDue = spare
-            ? spare.remaining.length > 0 && waiting === 1
-            : waiting <= 1 || /\bteam\b/i.test(String(playerMessage ?? ''));
-        if (attacksDue) phases.add('attack');
+        phases.add('action');
+        if (previewTurn(state, playerMessage).attacksDue) phases.add('attack');
     } else if (combat.phase === 'enemy') {
         phases.add('attack');
     } else {
-        // Judge the defense, then start the next round (VOHD_OPTIONS for whoever acts first).
+        // Keep item and next-turn formats, including the combined turn block in older presets.
         phases.add('defense');
         phases.add('turn');
     }
@@ -59,12 +58,14 @@ function parsePhases(list) {
  * @param {Set<string>|null} phases null keeps every block (only the markers are removed)
  */
 export function gateText(text, phases) {
-    if (typeof text !== 'string' || !text.includes('VOHAD rules')) return text;
+    if (typeof text !== 'string' || !/VOHAD rules\b/i.test(text)) return text;
     const out = text.replace(BLOCK, (_match, list, body, newline) => {
         const wanted = parsePhases(list);
         // A block that names no known phase is kept, so a typo never hides rules.
         const known = wanted.filter((phase) => RULE_PHASES.includes(phase));
-        const keep = !phases || !known.length || known.some((phase) => phases.has(phase));
+        // With no LV information (e.g. a phase-only preview), keep the whole progression.
+        const keep = !phases || !known.length || known.some((phase) => phases.has(phase))
+            || (known.some((phase) => tiers.includes(phase)) && !tiers.some((tier) => phases.has(tier)));
         return keep ? body.replace(/^[ \t]*\n/, '').replace(/\n[ \t]*$/, '') + newline : '';
     });
     return out.replace(LONE_MARKER, '');
@@ -89,13 +90,21 @@ export function gateMessages(messages, phases) {
             removed += before - message.content.length;
             if (message.role === 'system' && before && !message.content.trim()) messages.splice(i, 1);
         } else if (Array.isArray(message.content)) {
-            for (const part of message.content) {
+            const parts = message.content;
+            let emptied = false;
+            for (let j = parts.length - 1; j >= 0; j--) {
+                const part = parts[j];
                 if (part && typeof part.text === 'string') {
                     const before = part.text.length;
                     part.text = gateText(part.text, phases);
                     removed += before - part.text.length;
+                    if (message.role === 'system' && before > part.text.length && !part.text.trim() && part.type === 'text') {
+                        parts.splice(j, 1);
+                        emptied = true;
+                    }
                 }
             }
+            if (emptied && !parts.length) messages.splice(i, 1);
         }
     }
     return removed;

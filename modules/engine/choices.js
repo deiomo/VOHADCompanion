@@ -30,13 +30,33 @@ function isFooter(lines, before) {
 export function findChoices(message) {
     if (typeof message !== 'string' || !message) return [];
     // Hidden sheets and engine tags are HTML comments; <details> blocks and other tags are markup.
-    let text = message
+    const text = message
         .replace(/<!--[\s\S]*?(-->|$)/g, '')
         .replace(/<details[\s\S]*?<\/details>/gi, '')
         .replace(/<[^>]+>/g, '')
         .replace(/\r/g, '')
         .trimEnd();
-    if (text.length > TAIL) text = text.slice(-TAIL);
+    const list = choiceList(text);
+    return list ? list.items.map((choice) => choice.length > MAX_CHOICE ? `${choice.slice(0, MAX_CHOICE - 1)}…` : choice) : [];
+}
+
+/** Split only a V5 suggestion menu from visible GM text. A numbered list alone might be story facts. */
+export function splitStoryChoices(text) {
+    if (!/what will you do\?/i.test(text)) return null;
+    const list = choiceList(text);
+    if (!list) return null;
+    const before = text.slice(0, list.start);
+    const question = /(?:^|\s)[*_"'“‘]*what will you do\?[*_"'”’]*\s*$/i.exec(before);
+    if (!question) return null;
+    // A chapter heading or countdown below the menu is still part of the scene.
+    const story = [before.slice(0, question.index).trimEnd(), text.slice(list.end).trimStart()].filter(Boolean).join('\n\n');
+    return { story, items: list.items };
+}
+
+/** Positions refer to the original visible text, even for replies longer than the search window. */
+function choiceList(visible) {
+    const offset = Math.max(0, visible.length - TAIL);
+    const text = visible.slice(offset);
 
     // Every "N." / "N)" marker that starts a line or follows a space (optionally in bold).
     const markers = [...text.matchAll(/(^|[\s(])(?:\*\*)?([1-9])(?:\*\*)?[.)](?:\*\*)?[ \t]+(?=\S)/gm)].map((match) => ({
@@ -74,7 +94,7 @@ export function findChoices(message) {
         const choices = items.map(clean).filter(Boolean);
         if (choices.length !== run.length) continue;
         if (choices.some((choice) => choice.length > MAX_CHOICE * 2)) continue;
-        return choices.map((choice) => (choice.length > MAX_CHOICE ? `${choice.slice(0, MAX_CHOICE - 1)}…` : choice));
+        return { items: choices, start: offset + run[0].start, end: offset + run.at(-1).body + lastLines[0].length };
     }
-    return [];
+    return null;
 }

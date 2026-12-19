@@ -35,14 +35,14 @@ test('defense moves are remembered and shown when attacks are written and judged
     chat.push(user('FIGHT'), ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan', name: 'Spores' })));
     const defense = buildStatePrompt(play(chat).state);
     assert.match(defense, /"move"/);
-    assert.match(defense, /repeated habit from Recent defenses harsher/);
+    assert.match(defense, /repeats a habit in Recent defenses, judge it more strictly/);
 });
 
 test('no log line before anyone has defended, and none mid-round', () => {
     const chat = [start(), ai(tag('JOIN', { name: 'Ari' }))];
     const prompt = buildStatePrompt(play(chat).state);
     assert.doesNotMatch(prompt, /Recent defenses/);
-    assert.doesNotMatch(prompt, /repeated habit/);
+    assert.doesNotMatch(prompt, /repeats a habit/);
 });
 
 test('a defense without "move" still works and logs nothing', () => {
@@ -129,20 +129,20 @@ const block = (phases, text) => `<!-- VOHAD rules: ${phases} -->\n${text}\n<!-- 
 
 test('rule phases follow the fight', () => {
     const story = play([ai('hi')]).state;
-    assert.deepEqual([...rulePhases(story)], ['story']);
+    assert.deepEqual([...rulePhases(story)], ['lv1', 'story']);
     const chat = [start(), ai(tag('JOIN', { name: 'Ari' }))];
-    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['combat', 'turn']);
-    assert.deepEqual([...rulePhases(play(chat).state, '[Rowan + Ari] TEAM ACT → Moss: hug')].sort(), ['attack', 'combat', 'turn']);
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['action', 'combat', 'lv1', 'turn']);
+    assert.deepEqual([...rulePhases(play(chat).state, '[Rowan + Ari] TEAM ACT → Moss: hug')].sort(), ['action', 'attack', 'combat', 'lv1', 'turn']);
     chat.push(user('a'), ai(tag('SKIP', { actor: 'Rowan' })));
-    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['attack', 'combat', 'turn']);
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['action', 'attack', 'combat', 'lv1', 'turn']);
     chat.push(user('b'), ai(tag('SKIP', { actor: 'Ari' })));
-    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['attack', 'combat']);
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['attack', 'combat', 'lv1']);
     chat.push(user('c'), ai(tag('ATTACK', { attacker: 'Moss', target: 'Rowan' })));
-    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['combat', 'defense', 'turn']);
+    assert.deepEqual([...rulePhases(play(chat).state)].sort(), ['combat', 'defense', 'lv1', 'turn']);
     const climax = play([ai(tag('ENCOUNTER', { class: 'CLIMAX BATTLE', enemies: ['Rival'] }))]).state;
     assert.ok(rulePhases(climax).has('climax'));
     const won = play([start([{ name: 'Bug', hp: 1 }]), user('hit'), ai(tag('FIGHT', { actor: 'Rowan', target: 'Bug', verdict: 'hit' }))]).state;
-    assert.deepEqual([...rulePhases(won)].sort(), ['aftermath', 'story']);
+    assert.deepEqual([...rulePhases(won)].sort(), ['aftermath', 'lv1', 'story']);
 });
 
 test('gating keeps matching blocks, drops the rest and leaves unmarked text alone', () => {
@@ -168,6 +168,28 @@ test('gating whole messages drops emptied system messages, works on squashed one
     assert.deepEqual(messages.map((m) => m.role), ['system', 'system', 'user', 'user']);
     assert.equal(messages[1].content, 'Tags.\nTurn rules.\n');
     assert.equal(messages[3].content[0].text, 'In parts.');
+});
+
+test('defense retains item and next-round menu formats without requesting a party action', () => {
+    const text = [
+        block('story', 'Choose a story action.'),
+        block('story, turn', 'Options.'),
+        block('turn', 'Items.'),
+        block('action', 'Resolve a party action.'),
+        block('attack', 'Describe incoming attacks.'),
+        block('attack, defense', 'Read habits.'),
+        block('defense', 'Judge defenses.'),
+    ].join('\n');
+    const chat = [start()];
+    const filtered = () => gateText(text, rulePhases(play(chat).state)).trim().split('\n');
+    assert.deepEqual(filtered(), ['Options.', 'Items.', 'Resolve a party action.', 'Describe incoming attacks.', 'Read habits.']);
+    chat.push(ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Moss', target: 'Rowan' })));
+    assert.deepEqual(filtered(), ['Options.', 'Items.', 'Read habits.', 'Judge defenses.']);
+    chat.push(ai('<!-- game_over -->'));
+    const { state } = play(chat);
+    assert.ok(state.gameOver);
+    assert.match(buildStatePrompt(state), /GAME OVER/);
+    assert.equal(gateText(text, rulePhases(state)).trim(), '');
 });
 
 test('a block whose end marker was deleted does not swallow the next block', () => {
@@ -209,8 +231,8 @@ test('a final SPARE requests its reaction once and ends the reply without attack
         const prompt = buildStatePrompt(state, { playerMessage });
         assert.match(prompt, /SPARE confirmed.*Moss's SPARE reaction once/);
         assert.match(prompt, /Enemies: Moss SPARED this turn/);
-        assert.match(prompt, /Battle over/);
-        assert.doesNotMatch(prompt, /VOHD_(ATTACK|ENV|OPTIONS)|Await engine results|incoming attack/);
+        assert.match(prompt, /battle over/);
+        assert.doesNotMatch(prompt, /VOHD_(ATTACK|ENV|OPTIONS)|await confirmation|incoming attack/);
         assert.ok(!rulePhases(state, playerMessage).has('attack'));
         const action = tag('SPARE', { actor: 'Rowan', target: 'Moss' });
         assert.ok(prompt.includes(action));
@@ -279,9 +301,59 @@ test('stale attacks cannot pass to a different foe or skip a companion turn', ()
     const { state } = play(chat);
     assert.equal(state.combat.phase, 'player');
     assert.deepEqual(state.combat.attacks, []);
-    assert.match(buildStatePrompt(state), /It is Ari's turn/);
+    assert.match(buildStatePrompt(state), /it is Ari's turn/);
     const result = play([...chat, user('[Ari] SKIP'), ai(tag('SKIP', { actor: 'Ari' }) + tag('ATTACK', { attacker: 'Moss' }))]).state;
     assert.equal(result.combat.phase, 'enemy');
     assert.deepEqual(result.combat.attacks, []);
     assert.match(buildStatePrompt(result), /Attacking now: Pup /);
+});
+
+test('only the current LV atmosphere is sent across tier boundaries, with a safe fallback', () => {
+    const tiers = [1, 2, 5, 9, 13, 20];
+    const text = tiers.map(lv => block('lv' + lv, 'LV ' + lv)).join('\n');
+    const all = tiers.map(lv => 'LV ' + lv).join('\n');
+    for (const [lv, expected] of [[1, 1], [2, 2], [4, 2], [5, 5], [8, 5], [9, 9], [12, 9], [13, 13], [19, 13], [20, 20], [25, 20]]) {
+        for (const state of [play([]).state, play([start()]).state]) {
+            state.kills = (lv - 1) * 3;
+            const phases = rulePhases(state);
+            assert.equal(gateText(text, phases).trim(), 'LV ' + expected);
+            assert.deepEqual([...phases].filter(p => p.startsWith('lv')), ['lv' + expected]);
+        }
+    }
+    assert.equal(gateText(text, null), all);
+    assert.equal(gateText(text, rulePhases({})), all);
+    assert.equal(gateText(text, new Set(['story'])), all);
+    assert.equal(gateText(block('lv99', 'Unknown tier.'), rulePhases(play([]).state)), 'Unknown tier.');
+});
+
+test('multipart gating trims empty system parts while preserving media and other messages', () => {
+    const story = () => ({ type: 'text', text: block('story', 'Sheets and suggestions') });
+    const image = { type: 'image_url', image_url: { url: 'picture' } };
+    const messages = [
+        { role: 'system', content: [story()] },
+        { role: 'system', content: [story(), image] },
+        { role: 'system', content: [story(), { type: 'text', text: block('combat', 'Battle.') }] },
+        { role: 'user', content: 'Attack!' },
+    ];
+    gateMessages(messages, rulePhases(play([start()]).state));
+    assert.deepEqual(messages, [
+        { role: 'system', content: [image] },
+        { role: 'system', content: [{ type: 'text', text: 'Battle.' }] },
+        { role: 'user', content: 'Attack!' },
+    ]);
+});
+
+test('Team ACTs send attack rules and recent defenses exactly when all turns are spent', () => {
+    const chat = [start()];
+    defendRound(chat, 'rolled behind the crates');
+    chat.push(ai(tag('JOIN', { name: 'Ari' }) + tag('JOIN', { name: 'Bo' })));
+    const { state } = play(chat);
+    for (const [members, attack] of [['Rowan + Ari', false], ['Rowan + Ari + Bo', true]]) {
+        const playerMessage = '[' + members + '] TEAM ACT → Moss: Juggle';
+        const prompt = buildStatePrompt(state, { playerMessage });
+        assert.equal(rulePhases(state, playerMessage).has('attack'), attack);
+        assert.equal(prompt.includes('VOHD_ATTACK'), attack);
+        assert.equal(prompt.includes('Recent defenses: Rowan: rolled behind the crates'), attack);
+        assert.equal(prompt.includes('Bo acts next.'), !attack);
+    }
 });

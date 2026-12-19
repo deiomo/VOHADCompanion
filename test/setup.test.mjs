@@ -197,6 +197,9 @@ test('notes an older Fancy preset that sends every battle rule', () => {
     const fresh = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(marked)] });
     assert.doesNotMatch(infos(fresh), /sends every battle rule/);
     assert.ok(fresh.some((r) => /only when a reply needs them/.test(r.text)));
+    const tier = { identifier: 'x2', name: 'LV', content: '<!-- VOHAD rules: lv1 -->\nTier.\n<!-- /VOHAD rules -->' };
+    const latest = checkSetup({ settings: settings(), mainApi: 'openai', prompts: [on(ENGINE_TAGS), on(marked), on(tier)] });
+    assert.ok(latest.some((r) => r.level === 'ok' && /Story, combat and LV rules/.test(r.text)));
     const optOut = checkSetup({ settings: settings({ engine: { enabled: true, trimRules: false } }), mainApi: 'openai', prompts: [on(ENGINE_TAGS)] });
     assert.doesNotMatch(infos(optOut), /sends every battle rule/);
 });

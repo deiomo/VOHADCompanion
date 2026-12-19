@@ -53,6 +53,7 @@ test('a hit is waiting after your message and the AI is told; a miss tells it no
     const prompt = buildStatePrompt(hit.state, { encounter: { zone: null } });
     assert.match(prompt, /RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with (1 enemy|2 enemies|3 enemies|a horde)/);
     assert.match(prompt, /theme is "Duel"/);
+    assert.match(prompt, /VOHD_ENCOUNTER.*VOHD_ENV.*VOHD_OPTIONS/);
     // Without the encounter option (refreshes, impersonate) nothing is said.
     assert.doesNotMatch(buildStatePrompt(hit.state), /RANDOM ENCOUNTER/);
 
@@ -118,8 +119,8 @@ test('swipes keep the roll; a resent message rolls again', () => {
 test('dangerous-places-only: skipped when safe, asked to judge when unknown', () => {
     const pending = { foes: '1 enemy', anywhere: false, interrupt: false, waited: 0 };
     assert.equal(encounterLine(pending, 'Safe'), '');
-    assert.match(encounterLine(pending, null), /Only if the PC is somewhere dangerous/);
-    assert.doesNotMatch(encounterLine(pending, 'Dangerous'), /Only if/);
+    assert.match(encounterLine(pending, null), /only if the PC is somewhere dangerous/);
+    assert.doesNotMatch(encounterLine(pending, 'Dangerous'), /only if/);
     assert.match(encounterLine({ ...pending, anywhere: true }, 'Safe'), /RANDOM ENCOUNTER/);
 });
 
