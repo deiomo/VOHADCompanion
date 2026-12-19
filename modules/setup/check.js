@@ -48,9 +48,9 @@ function checkEncounters(settings, prompts, chat, { ok, warn, info }) {
     const oldDice = prompts.filter((p) => p.enabled && isOldDicePrompt(p));
     const rule = findPrompt(prompts, ENCOUNTERS);
     if (encountersOn) {
-        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name.trim() || 'an unnamed prompt').join(', ')}), so encounters get rolled twice. Re-import the latest Fancy preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`, [{ label: `Turn ${oldDice.length > 1 ? 'them' : 'it'} off`, prompts: turn(oldDice, false) }]);
+        if (oldDice.length) warn(`The preset still rolls its own random encounters (${oldDice.map((p) => p.name.trim() || 'an unnamed prompt').join(', ')}), so encounters get rolled twice. Re-import the latest VOHAD V5 preset, or turn ${oldDice.length > 1 ? 'those prompts' : 'that prompt'} off.`, [{ label: `Turn ${oldDice.length > 1 ? 'them' : 'it'} off`, prompts: turn(oldDice, false) }]);
         if (rule && !rule.enabled) warn('Random encounters are on, but the preset\'s "Encounters" prompt is off. Turn it on so the AI starts the fights the engine rolls.', [{ label: 'Turn it on', prompts: turn([rule], true) }]);
-        if (!rule && !oldDice.length) info('This copy of the preset has no "Encounters" prompt. Re-import the latest Fancy preset so the AI knows the engine rolls encounters.');
+        if (!rule && !oldDice.length) info('This copy of the preset has no "Encounters" prompt. Re-import the latest VOHAD V5 preset so the AI knows the engine rolls encounters.');
         if (rule?.enabled && !oldDice.length) ok(`Random encounters are rolled by the engine${encChat}.`);
     } else if (oldDice.length) {
         info(`Random encounters are off in VOHAD Companion${encChat}, so the preset's own encounter rolls are used.`);
@@ -79,7 +79,7 @@ function checkEncounters(settings, prompts, chat, { ok, warn, info }) {
         }
         warn(`NSFW Battles roll their themes with random encounters, which are off${encChat}. Pick how often under Random Encounters.`, [fix]);
     }
-    if (dol && encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest Fancy preset.');
+    if (dol && encountersOn && /\{\{random::/i.test(dol.content ?? '')) warn('This copy of the Horny Enemies / DOL prompt still rolls its own theme on every reply, so the theme changes mid-fight. Re-import the latest VOHAD V5 preset.');
     if (nsfw.enabled && dol && encountersOn) ok('NSFW battles: themes and male/female foes are rolled once per random encounter.');
 }
 
@@ -125,19 +125,19 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
     const presetLabel = presetName ? `"${presetName}"` : 'The current preset';
 
     if (!isVohad) {
-        warn(`${presetLabel} doesn't look like a VOHAD preset. Import "VOHAD v4 Fancy Version" and select it in the Chat Completion presets.`);
+        warn(`${presetLabel} doesn't look like a VOHAD preset. Import "VOHAD V5" and select it in the Chat Completion presets.`);
     } else {
         const fancy = Boolean(engineTags);
-        ok(`Preset: ${presetName || 'VOHAD'} (${fancy ? 'Fancy' : 'Basic'}).`);
+        ok(`Preset: ${presetName || 'VOHAD'} (${fancy ? 'engine tags' : 'Basic'}).`);
 
         // Combat engine ⇄ the preset's engine tags rule.
         if (!fancy) {
-            if (engineOn) warn('The combat engine is on, but the Basic preset doesn\'t write engine tags, so nothing will be tracked. Use the Fancy preset, or turn the engine off.', [{ label: 'Turn the engine off', setting: 'engine.enabled', value: false }]);
+            if (engineOn) warn('The combat engine is on, but the Basic preset doesn\'t write engine tags, so nothing will be tracked. Use VOHAD V5, or turn the engine off.', [{ label: 'Turn the engine off', setting: 'engine.enabled', value: false }]);
             else ok('Combat engine off, as the Basic preset expects.');
         } else if (engineOn && !engineTags.enabled) {
             warn(`The combat engine is on, but the preset's "${engineTags.name}" prompt is off. Turn it on, or the AI won't write the tags the engine reads.`, [{ label: 'Turn it on', prompts: turn([engineTags], true) }]);
         } else if (!engineOn && engineTags.enabled) {
-            warn('The Fancy preset tells the AI to follow the engine, but the combat engine is off: battles will have no HP, MERCY or menus. Turn on "Enable combat engine".', [{ label: 'Turn the engine on', setting: 'engine.enabled', value: true }]);
+            warn('The selected preset tells the AI to follow the engine, but the combat engine is off: battles will have no HP, MERCY or menus. Turn on "Enable combat engine".', [{ label: 'Turn the engine on', setting: 'engine.enabled', value: true }]);
         } else if (engineOn) {
             ok('Combat engine on, and the preset\'s engine tags prompt is on.');
         } else {
@@ -152,7 +152,7 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         if (worldOn) {
             if (sheetsOn.length) warn(`World trackers are on, but the story AI is still asked to write: ${sheetsOn.join(', ')}. Turn ${sheetsOn.length > 1 ? 'those prompts' : 'that prompt'} off to save tokens.`, [{ label: `Turn ${sheetsOn.length > 1 ? 'them' : 'it'} off`, prompts: turn(sheetPrompts, false) }]);
             if (companion && !companion.enabled) warn('Turn on the preset\'s "World Trackers by VOHAD Companion" prompt so the story AI knows the trackers are handled for it.', [{ label: 'Turn it on', prompts: turn([companion], true) }]);
-            if (!companion && fancy) info('This copy of the preset has no "World Trackers by VOHAD Companion" prompt. Re-import the latest Fancy preset to get it.');
+            if (!companion && fancy) info('This copy of the preset has no "World Trackers by VOHAD Companion" prompt. Re-import the latest VOHAD V5 preset to get it.');
             if (!sheetsOn.length && (companion?.enabled || !companion)) ok('World trackers on, and the preset\'s own sheets are off.');
         } else if (companion?.enabled) {
             warn('The preset\'s "World Trackers by VOHAD Companion" prompt is on, but world trackers are off, so nothing updates the scene or NPCs. Turn on world trackers, or turn that prompt off and the sheet prompts back on.', [
@@ -167,7 +167,7 @@ export function checkSetup({ settings, mainApi, presetName = '', prompts = [], p
         if (fancy && engineOn && settings.engine?.trimRules !== false) {
             const marked = prompts.some((p) => p.enabled && /<!--\s*VOHAD rules:/i.test(p.content ?? ''));
             if (marked) ok('Battle rules are sent only when a reply needs them.');
-            else info('This copy of the Fancy preset sends every battle rule with every reply. Re-import the latest Fancy preset to save about 2,000 tokens per story reply.');
+            else info('This copy of the preset sends every battle rule with every reply. Re-import the latest VOHAD V5 preset to save about 2,000 tokens per story reply.');
         }
     }
 
