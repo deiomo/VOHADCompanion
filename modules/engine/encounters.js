@@ -127,17 +127,17 @@ export function encounterLines(pending, zone = null) {
     const safe = /safe/i.test(zone ?? '');
     const dangerous = /danger/i.test(zone ?? '');
     if (!pending.anywhere && safe) return [];
-    const details = [pending.gender ? `the foe is ${pending.gender}` : '', pending.theme ? `the encounter's theme is "${pending.theme}" (keep it for the whole fight)` : ''].filter(Boolean);
+    const details = [pending.gender ? `the foe is ${pending.gender}` : '', pending.theme ? `theme is "${pending.theme}" throughout` : ''].filter(Boolean);
     const lines = [
-        `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}${details.length ? `; ${details.join('; ')}` : ''}. Fit the foes to the place and the moment, then write \`VOHD_ENCOUNTER\` and \`VOHD_ENV\`.`,
-        'If the player\'s own message already starts a fight, run that fight instead and skip this encounter. Any other fight than this one gets `"random": false` in its `VOHD_ENCOUNTER`.',
+        `RANDOM ENCOUNTER: start a NORMAL BATTLE in this reply with ${pending.foes}${details.length ? `; ${details.join('; ')}` : ''}. Fit foes to the scene. Write \`VOHD_ENCOUNTER\` and \`VOHD_ENV\`.`,
+        'If the player starts a fight, skip this roll. Mark any replacement fight with `"random": false` in `VOHD_ENCOUNTER`.',
     ];
     if (!pending.anywhere && !dangerous) {
-        lines.push('Only if the PC is somewhere dangerous (public areas, streets, wilderness, travel); somewhere safe (home, private rooms, sanctuaries), skip it.');
+        lines.push('Only if the PC is somewhere dangerous (public areas, travel, wilderness). Skip in homes, private rooms and sanctuaries.');
     }
     if (pending.interrupt) lines.push('It may interrupt conversations and emotional scenes.');
     else if ((pending.waited ?? 0) >= HOLD_REPLIES - 1) lines.push('It was already held for a scene once, so start it now.');
-    else lines.push('If it would break a major emotional scene or an active conversation, hold it: you will be asked again next reply.');
+    else lines.push('Only delay one reply to preserve a major emotional scene or ongoing conversation.');
     return lines;
 }
 

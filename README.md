@@ -4,8 +4,8 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 
 ## Features
 - **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss, Climax and Battle of Hopes and Dreams fights).
-- **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, and Game Over cues and a floating volume/mute pill.
-- **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward, also through the battle HUD when ambient overlays are on, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
+- **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, Escape, Truce, and Game Over cues and a floating volume/mute pill.
+- **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward beside the chat, with a solid black battle HUD, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
 - **Combat Engine (optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
 - **World Trackers (optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
@@ -31,7 +31,12 @@ Use **VOHAD: Stop / Reset Battle** in the wand menu beside the chat box to end t
 
 Under **Extensions → VOHAD Companion → Battle Music & SFX**, click **Upload** next to a battle track or cue to choose an audio file up to 50 MB. SillyTavern stores the file in your user data and saves it in that slot. You can also enter a URL or a filename from the extension's `audio/` folder.
 
-Every battle class comes with a default track in the `audio/` folder: `normal_battle.mp3`, `mini_boss.mp3`, `boss.mp3`, `climax_battle.mp3`, and `hopes_and_dreams.mp3`. Tracks loop without a gap, and the Battle of Hopes and Dreams track plays its opening once before looping. Replace a track in settings, or clear its field to turn it off. Because saved settings take priority, only new installs get these defaults. If you already have the extension, type the filename into the matching field to use it.
+Every battle class comes with a default track in the `audio/` folder: `normal_battle.mp3`, `mini_boss.mp3`, `boss.mp3`, `climax_battle.mp3`, and `hopes_and_dreams.mp3`. Tracks loop without a gap, and the Battle of Hopes and Dreams track plays its opening once before looping. Saved assignments take priority when you update Companion.
+
+- **Preview** plays up to 12 seconds. Battle music continues silently until the preview stops.
+- **Default** restores one bundled track. Clear a field and leave it to silence that slot. Neither action deletes uploaded files.
+- Victory, escape and truce have separate banners and optional sounds in both Basic and Fancy. Older Basic results without a recognized `[OUTCOME]` still use Victory.
+- Move the volume slider above zero to unmute audio, even outside battle.
 
 During a battle, the floating audio controls mute the music and set the volume. If your browser blocks autoplay, tap **Play Battle Music** there.
 
@@ -60,7 +65,7 @@ The combat engine moves VOHAD's game rules out of the AI and into the extension.
   - Phones and small windows always keep it docked.
 - While the AI writes, the HUD shrinks to its top row so the reply has room. By default this happens on phones only. **Shrink the battle HUD while the AI writes** in the engine settings can make it always or never shrink.
 - **Keyboard (desktop):** `1`–`9` pick a command, or a choice once a menu is open. The numbers show on the buttons when you have a mouse. Arrow keys move between buttons and `Esc` closes a menu. The number keys also work from the empty chat box, but not in the defense phase, where you're meant to type. Once you've started typing, digits type normally. Turn this off with **Keyboard controls in battle**.
-- Swipes, edits and deleted messages are handled: the engine rebuilds the state from the chat each time, and dice are tied to the message, so results don't change when you reload.
+- The engine and World Trackers reuse the unchanged part of the chat to speed up long campaigns. Swipes, edits and deletions still update the state. Dice are tied to the message, so results stay the same when you reload.
 - **Hidden messages still count.** Summary and memory extensions (and `/hide`) hide old messages from the AI, but the HUD, party, items and LV keep everything that happened in them. Only real system messages (narrator, comments, tool calls) are skipped.
 - If the AI forgets a status or names an enemy that is already down, the engine fills in for it, so a battle can't get stuck: an attack from a defeated, unknown, afraid or wildly confused enemy is counted for an enemy that can attack and hasn't yet, and when no enemy can attack, the round moves on.
 - **Defense habits:** the AI notes what each member did to defend ("ducked behind the fruit crates"). When enemies attack again, the engine block lists everyone's last few defenses, so the AI can tell a repeated habit (judged harsher; stronger foes bait it) from a new idea, even another creative dodge, which is judged on its own merit.

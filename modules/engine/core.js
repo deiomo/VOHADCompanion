@@ -2,6 +2,7 @@
 // Pure module (no SillyTavern imports) so it can be tested in Node.
 
 import * as R from './rules.js';
+import { replayMessages } from '../replay.js';
 import { HOLD_REPLIES, rollEncounter } from './encounters.js';
 import { isSystemMessage, nameKey, textOf } from './text.js';
 
@@ -1376,38 +1377,49 @@ function encounterAfter(state, message, wasFighting, answered = null) {
  * `battle` maps each message that belongs to a fight to 'reply' (the AI reply that starts,
  * continues or ends it) or 'command' (a player message sent during it), for the battle look.
  * @param {object[]} chat
- * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap, encounters?: object|null}} options
+ * @param {{pcName?: string, baseMaxHp?: number, currency?: string, upTo?: number, tagCache?: WeakMap, cache?: object, encounters?: object|null}} options
  *   `encounters`: rules from resolveEncounterRules(), or null for no random encounters
  */
 export function replayChat(chat, options = {}) {
-    const state = createState(options);
-    if (options.carry) applyCarry(state, options.carry);
-    const events = new Map();
-    const battle = new Map();
     const last = Math.min(options.upTo ?? Infinity, (chat?.length ?? 0) - 1);
-    for (let index = 0; index <= last; index++) {
-        const message = chat[index];
-        let tags = null;
-        if (options.tagCache && message && !message.is_user) {
-            const cached = options.tagCache.get(message);
-            if (cached && cached.mes === message.mes) tags = cached.tags;
-            else {
-                tags = parseTags(message.mes);
-                options.tagCache.set(message, { mes: message.mes, tags });
+    const { pcName, baseMaxHp, currency, noGameOver, encounters, carry } = options;
+    return replayMessages(chat, last, {
+        cache: options.cache,
+        settings: { pcName, baseMaxHp, currency, noGameOver, encounters, carry },
+        metadata(message) {
+            const extra = message?.extra;
+            if (!message?.is_user && !extra?.vohad_fixes && extra?.vohad_enc_told == null) return;
+            return JSON.stringify([message?.send_date, extra?.vohad_fixes, extra?.vohad_encounter, extra?.vohad_enc_told]);
+        },
+        create() {
+            const state = createState(options);
+            if (carry) applyCarry(state, carry);
+            return { state, events: new Map(), battle: new Map() };
+        },
+        // Old event lists are immutable. Only the state and the two maps change as we play.
+        copy: ({ state, events, battle }) => ({ state: structuredClone(state), events: new Map(events), battle: new Map(battle) }),
+        apply({ state, events, battle }, message, index) {
+            let tags = null;
+            if (options.tagCache && message && !message.is_user) {
+                const cached = options.tagCache.get(message);
+                if (cached && cached.mes === message.mes) tags = cached.tags;
+                else {
+                    tags = parseTags(message.mes);
+                    options.tagCache.set(message, { mes: message.mes, tags });
+                }
             }
-        }
-        const fighting = Boolean(state.combat);
-        if (options.encounters && message?.is_user && !fighting && !state.gameOver) encounterOnUser(state, message, index, options.encounters);
-        const happened = applyMessage(state, message, index, tags);
-        if (message) encounterAfter(state, message, fighting, index > 0 ? chat[index - 1] : null);
-        if (happened.length) events.set(index, happened);
-        if (message && !isSystemMessage(message)) {
-            if (message.is_user) {
-                if (fighting) battle.set(index, 'command');
-            } else if (fighting || state.combat) {
-                battle.set(index, 'reply');
+            const fighting = Boolean(state.combat);
+            if (options.encounters && message?.is_user && !fighting && !state.gameOver) encounterOnUser(state, message, index, options.encounters);
+            const happened = applyMessage(state, message, index, tags);
+            if (message) encounterAfter(state, message, fighting, index > 0 ? chat[index - 1] : null);
+            if (happened.length) events.set(index, happened);
+            if (message && !isSystemMessage(message)) {
+                if (message.is_user) {
+                    if (fighting) battle.set(index, 'command');
+                } else if (fighting || state.combat) {
+                    battle.set(index, 'reply');
+                }
             }
-        }
-    }
-    return { state, events, battle };
+        },
+    });
 }

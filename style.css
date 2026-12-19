@@ -23,13 +23,26 @@
 
 .vohad-audio-source {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 4px 6px;
 }
 
 .vohad-audio-source .text_pole {
-    flex: 1;
+    flex: 1 1 100%;
     min-width: 0;
+    margin: 0;
+}
+
+.vohad-audio-source .menu_button {
+    flex: 1;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.vohad-audio-source .menu_button:disabled {
+    opacity: 0.45;
+    cursor: default;
 }
 
 .vohad-upload-status {
@@ -422,8 +435,17 @@ body[data-vohad-theme="undertale"]:not([data-vohad-class="BATTLE OF HOPES AND DR
     color: #ffde3b;
     text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 0 0 40px rgba(255, 222, 59, 0.8);
 }
-.vohad-fx-result.active[data-kind="victory"] .vohad-fx-banner {
+.vohad-fx-result.active:not([data-kind="gameover"]) .vohad-fx-banner {
     animation: vohad-banner 2.2s cubic-bezier(.2, 1.4, .4, 1) forwards;
+}
+.vohad-fx-result[data-kind="escape"] { --vohad-outcome-color: #80dfff; }
+.vohad-fx-result[data-kind="truce"] { --vohad-outcome-color: #93ffbd; }
+.vohad-fx-result:is([data-kind="escape"], [data-kind="truce"]) .vohad-fx-banner {
+    color: var(--vohad-outcome-color);
+    text-shadow: 0 2px 4px #000, 0 0 30px currentColor;
+}
+.vohad-fx-result:is([data-kind="escape"], [data-kind="truce"]) .vohad-fx-result-burst i {
+    background: var(--vohad-outcome-color);
 }
 @keyframes vohad-banner {
     0% { opacity: 0; transform: scale(2.6); }
@@ -438,7 +460,7 @@ body[data-vohad-theme="undertale"]:not([data-vohad-class="BATTLE OF HOPES AND DR
     background: #ffde3b;
 }
 .vohad-fx-result-burst i:nth-child(3n) { background: #fff; }
-.vohad-fx-result.active[data-kind="victory"] .vohad-fx-result-burst i {
+.vohad-fx-result.active:not([data-kind="gameover"]) .vohad-fx-result-burst i {
     animation: vohad-confetti 1.6s cubic-bezier(.1, .8, .3, 1) calc(0.1s + var(--delay)) forwards;
 }
 @keyframes vohad-confetti {
@@ -795,47 +817,16 @@ body[data-vohad-theme="duskfall"].vohad-combat-active.vohad-ambient-enabled .voh
         display: none;
     }
 }
-/* A fountain of night pours up through the battle HUD itself, behind the enemies, bars and
-   commands (on phones too, where the side fountains are hidden) */
-body[data-vohad-theme="duskfall"].vohad-combat-active.vohad-ambient-enabled #vohad-hud .vohad-battle {
-    position: relative;
-    isolation: isolate;
+/* Keep persistent Duskfall effects outside the HUD (including when it floats).
+   visualFx.js tracks the HUD's screen rectangle, so the same cutout works on phones. */
+body[data-vohad-theme="duskfall"] #vohad-fx-overlay > :is(.vohad-fx-ambient, .vohad-fx-particles, .vohad-fx-phase) {
+    clip-path: var(--vohad-hud-cutout, none);
 }
-body[data-vohad-theme="duskfall"].vohad-combat-active.vohad-ambient-enabled #vohad-hud .vohad-battle::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-        radial-gradient(3px 22px at 50% 50%, rgba(var(--vohad-accent), 0.75), transparent) 0 0 / 19px 61px,
-        radial-gradient(2px 32px at 30% 40%, rgba(255, 255, 255, 0.4), transparent) 0 0 / 29px 97px,
-        radial-gradient(4px 16px at 70% 60%, rgba(var(--vohad-spark), 0.5), transparent) 0 0 / 37px 43px,
-        linear-gradient(to right, transparent, rgba(var(--vohad-rim), 0.6) 14%, rgba(var(--vohad-rim), 0.22) 38% 62%, rgba(var(--vohad-rim), 0.6) 86%, transparent) center top / 52% 100% no-repeat;
-    filter: blur(0.6px);
-    /* One column up the middle, strongest at the bottom */
-    -webkit-mask:
-        linear-gradient(to right, transparent 24%, #000 34% 66%, transparent 76%),
-        linear-gradient(to top, #000 45%, rgba(0, 0, 0, 0.35) 100%);
-    -webkit-mask-composite: source-in;
-    mask:
-        linear-gradient(to right, transparent 24%, #000 34% 66%, transparent 76%),
-        linear-gradient(to top, #000 45%, rgba(0, 0, 0, 0.35) 100%);
-    mask-composite: intersect;
-    animation: vohad-dusk-hud-pour 2.2s linear infinite;
+body[data-vohad-theme="duskfall"] #vohad-hud {
+    background: #000;
 }
-@keyframes vohad-dusk-hud-pour {
-    from { background-position: 0 0, 0 0, 0 0, center top; }
-    to { background-position: 0 -122px, 0 -194px, 0 -86px, center top; }
-}
-/* The command buttons let the fountain show through */
-body[data-vohad-theme="duskfall"].vohad-combat-active.vohad-ambient-enabled #vohad-hud .vohad-menu-btn {
-    background: rgba(0, 0, 0, 0.25);
-}
-@media (prefers-reduced-motion: reduce) {
-    body[data-vohad-theme="duskfall"] #vohad-hud .vohad-battle::before {
-        animation: none;
-    }
+body[data-vohad-theme="duskfall"] #vohad-hud.is-floating.is-dragging {
+    opacity: 1;
 }
 /* Boss and up: a slow band of light sweeps across now and then */
 body[data-vohad-theme="duskfall"]:is([data-vohad-class="BOSS"], [data-vohad-class="CLIMAX BATTLE"], [data-vohad-class="BATTLE OF HOPES AND DREAMS"]).vohad-ambient-enabled .vohad-fx-particles::after {

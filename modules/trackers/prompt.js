@@ -8,24 +8,25 @@ const cut = (text, max) => {
     return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 };
 
-export const TRACKER_INSTRUCTIONS = `You keep the world trackers for "Voyage of Hopes and Dreams", a text RPG inspired by UNDERTALE and DELTARUNE. Read the latest story and update the trackers. Reply with ONE JSON object and nothing else: no markdown, no explanation, start with { and end with }. Leave out fields you have nothing for.
+export const TRACKER_INSTRUCTIONS = `## Rule: VOHAD world update
+* Update the world from the newest message. Use only stated or clearly implied facts. Preserve exact names. Keep entries brief and omit unknown fields.
+* Return ONE JSON object only, from { to }. No Markdown or explanation.
 
+**Fields**
+* scene: full current scene. Time is Morning, Afternoon, Evening or Night. Zone is Safe at home or in private sanctuaries, otherwise Dangerous.
+* alife: track active threads on and off screen. Give full lists of 1–4 short entries each, or null for unchanged alife.
+* npcs, locations: new notable entries or changes only. Give the exact name plus new or changed fields only. Track NPC physiology, sociology and psychology.
+* NPC tier on creation or change: major for recurring or story-important characters, minor for passersby and random foes.
+* news: new facts or rumours only. Type is Fact or Rumour. Use [] for empty npcs, locations or news.
+
+**JSON format**
 {
-  "scene": {"region": "", "location": "", "date": "Day 1, Monday", "time": "Morning", "weather": "", "npcs": ["names present"], "tasks": ["current objectives"], "ooc": "GM scene intentions and notes", "zone": "Safe"},
-  "alife": {"online": ["NPC — location — activity"], "offline": ["NPC — location — activity"], "goals": ["NPC — current goal"], "relations": ["NPCs — relationship change"], "factions": ["faction — activity or conflict"], "developments": ["significant change since the last update"]},
-  "npcs": [{"name": "", "nickname": "", "tier": "minor", "colour": "#7E8C54", "physiology": "", "sociology": "", "psychology": "", "irrationality": "", "strengths": "", "weaknesses": "", "traits": "", "alife": "", "nemesis": "", "backstory": ""}],
-  "locations": [{"name": "", "nickname": "", "region": "", "layout": "", "atmosphere": "", "alife": "", "nemesis": "", "backstory": ""}],
-  "news": [{"name": "", "date": "Day 1", "type": "Fact", "origin": "", "involved": "", "event": "", "effect": "", "backstory": ""}]
-}
-
-Rules:
-* "scene": always the full current scene. "time" is Morning, Afternoon, Evening or Night. "zone" is Safe in a home or private sanctuary, otherwise Dangerous.
-* "alife": the world keeps living off-screen ("online" = in the current scene, "offline" = elsewhere). NPCs pursue goals and needs, relations shift, factions compete. Give the full lists with 1–4 short entries each for active threads only, or null when nothing changed.
-* "npcs": only notable named NPCs who are new, or known NPCs whose sheet changed: give "name" plus the new or changed fields only. Use the 3D character model (physiology, sociology, psychology). [] when none.
-* "tier" (give it for a new NPC, or when it changes): "major" for recurring or story-important characters (named allies, antagonists, quest givers, anyone the story keeps coming back to); "minor" for people met in passing and random-encounter foes.
-* "locations": the same for notable places. [] when none.
-* "news": only new facts or rumours that happened or spread in the story ("type" is Fact or Rumour). [] when none.
-* Use only what the story shows or clearly implies, keep names exactly as written, and keep every entry short.`;
+"scene":{"region":"","location":"","date":"Day 1, Monday","time":"Morning","weather":"","npcs":["names present"],"tasks":["objectives"],"ooc":"GM intentions and notes","zone":"Safe"},
+"alife":{"online":["NPC — location — activity in scene"],"offline":["NPC — location — activity elsewhere"],"goals":["NPC — goal"],"relations":["NPCs — relationship change"],"factions":["activity or conflict"],"developments":["significant change"]},
+"npcs":[{"name":"","nickname":"","tier":"minor","colour":"#7E8C54","physiology":"","sociology":"","psychology":"","irrationality":"","strengths":"","weaknesses":"","traits":"","alife":"","nemesis":"","backstory":""}],
+"locations":[{"name":"","nickname":"","region":"","layout":"","atmosphere":"","alife":"","nemesis":"","backstory":""}],
+"news":[{"name":"","date":"Day 1","type":"Fact","origin":"","involved":"","event":"","effect":"","backstory":""}]
+}`;
 
 function knownLine(label, list, describe) {
     if (!list.length) return `${label}: none yet`;
@@ -56,11 +57,11 @@ export function buildTrackerRequest(world, recent) {
         ...knownNpcLines(world.npcs),
         knownLine('Known locations', world.locations.slice(-40), (place) => place.name),
         knownLine('Recent news', world.news.slice(-8), (item) => `${item.name} (${item.type ?? 'Fact'})`),
-    ].join('\n');
+    ].map((line) => `* ${line}`).join('\n');
     const story = recent.map((entry) => `${entry.name}: ${entry.text}`).join('\n\n');
     return [
         { role: 'system', content: TRACKER_INSTRUCTIONS },
-        { role: 'user', content: `CURRENT TRACKERS\n${current}\n\nLATEST STORY (oldest first)\n${story}\n\nReturn the JSON update for the newest message.` },
+        { role: 'user', content: `## Current trackers\n${current}\n\n## Story (oldest first)\n${story}\n\nReturn the tracker update as JSON only.` },
     ];
 }
 
@@ -88,9 +89,13 @@ const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function isMentioned(entry, text) {
     if (!text) return false;
     // Japanese, Chinese and Thai don't put spaces between words: any occurrence counts there.
-    const found = (word, flags) => (NO_SPACES.test(word)
-        ? text.toLowerCase().includes(word.toLowerCase())
-        : new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegex(word)}(?=$|[^\\p{L}\\p{N}])`, flags).test(text));
+    const found = (word, flags) => {
+        if (NO_SPACES.test(word)) return text.toLowerCase().includes(word.toLowerCase());
+        // Most names are absent. Only compile the Unicode word boundaries for candidates.
+        const literal = escapeRegex(word);
+        if (!new RegExp(literal, flags).test(text)) return false;
+        return new RegExp(`(^|[^\\p{L}\\p{N}])${literal}(?=$|[^\\p{L}\\p{N}])`, flags).test(text);
+    };
     for (const label of [entry.name, entry.nickname]) {
         const value = String(label ?? '').trim();
         if (value.length >= 2 && found(value, 'iu')) return true;
@@ -114,9 +119,7 @@ const MAX_RECENT_MINORS = 10;
  *   in it and the place are sent (world activity, news and the known lists wait until after).
  */
 export function buildWorldPrompt(world, { mentions = '', battle = false } = {}) {
-    const lines = [battle
-        ? '[VOHAD WORLD (short, during battle): kept by VOHAD Companion. Stay consistent with it; write no sheets.]'
-        : '[VOHAD WORLD: kept by VOHAD Companion. Stay consistent with it; write no sheets.]'];
+    const lines = [`## Rule: [VOHAD WORLD]${battle ? ' (battle)' : ''}\nStay consistent. Write no sheets.`];
     const scene = world.scene;
     if (scene) {
         const where = [scene.region, scene.location].filter(Boolean).join(' › ');

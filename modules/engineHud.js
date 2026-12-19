@@ -9,6 +9,7 @@ import { placeHud } from './hudWindow.js';
 const HUD_ID = 'vohad-hud';
 // Result breakdowns the player opened, by message, line and text.
 const openDetails = new Set();
+const renderedResults = new WeakMap();
 const ui = { choicesClosed: null, statusOpen: null, menu: null, turnKey: null, detailsOpen: false, chatOpen: false, recapClosed: null, focusKey: null, viaKeyboard: false };
 
 function el(tag, className, text) {
@@ -675,22 +676,27 @@ export function handleHudKey(event, { writing = false } = {}) {
  * @param {{enabled: boolean, battle?: Map<number, string>|null, inBattle?: boolean}} options
  */
 export function renderMessageResults(eventsByIndex, { enabled, battle = null, inBattle = false }) {
-    document.querySelectorAll('#chat .vohad-results').forEach((node) => node.remove());
-    document.querySelectorAll('#chat .mes.vohad-battle-reply, #chat .mes.vohad-battle-command').forEach((node) => {
-        node.classList.remove('vohad-battle-reply', 'vohad-battle-command');
-    });
-    // While a fight is on, a reply that is still being written gets the box too (see style.css).
+    // Only loaded messages have DOM nodes. Walk those once, even for a long campaign.
     document.body.classList.toggle('vohad-battle-box', Boolean(battle && inBattle));
-    if (battle) {
-        for (const [index, kind] of battle) {
-            document.querySelector(`#chat .mes[mesid="${index}"]`)?.classList.add(kind === 'command' ? 'vohad-battle-command' : 'vohad-battle-reply');
+    for (const row of document.querySelectorAll('#chat .mes[mesid]')) {
+        const id = row.getAttribute('mesid');
+        const index = id === '' ? NaN : Number(id);
+        const kind = battle?.get(index);
+        row.classList.toggle('vohad-battle-command', kind === 'command');
+        row.classList.toggle('vohad-battle-reply', kind === 'reply');
+
+        const previous = row.querySelector('.vohad-results');
+        const events = enabled && eventsByIndex.get(index);
+        const text = events?.length && row.querySelector('.mes_block .mes_text');
+        if (!text) {
+            previous?.remove();
+            continue;
         }
-    }
-    if (!enabled) return;
-    for (const [index, events] of eventsByIndex) {
-        const block = document.querySelector(`#chat .mes[mesid="${index}"] .mes_block`);
-        const text = block?.querySelector('.mes_text');
-        if (!block || !text) continue;
+        // A fresh replay can give us new objects for the same results. Keep the original
+        // nodes (including focus and open breakdowns) unless the content or row changed.
+        const signature = `${index}|${JSON.stringify(events)}`;
+        if (previous?.previousElementSibling === text && renderedResults.get(previous) === signature) continue;
+        previous?.remove();
         const box = el('div', 'vohad-results');
         box.setAttribute('aria-label', 'VOHAD engine results');
         events.forEach((event, n) => {
@@ -709,6 +715,7 @@ export function renderMessageResults(eventsByIndex, { enabled, battle = null, in
             line.addEventListener('toggle', () => (line.open ? openDetails.add(key) : openDetails.delete(key)));
             box.append(line);
         });
+        renderedResults.set(box, signature);
         text.after(box);
     }
 }
