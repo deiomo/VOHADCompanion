@@ -5,7 +5,7 @@ A SillyTavern third-party extension built for the **Voyage of Hopes and Dreams (
 ## Features
 - **Automatic Model Switching:** Swaps to a faster Connection Manager Profile when combat starts and restores your main Story profile when combat ends (with optional per-class exceptions for Boss, Climax and Battle of Hopes and Dreams fights).
 - **Battle Music & SFX:** Plays looping battle tracks per `[CLASS]` with smooth fades, plus optional Encounter, Victory, Escape, Truce, and Game Over cues and a floating volume/mute pill.
-- **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward, also through the battle HUD when ambient overlays are on, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
+- **Visual FX:** Choose Undertale (default) or Duskfall (dark fantasy: indigo night, fountains of darkness pouring upward beside the chat, with a solid black battle HUD, teal edges and a heart crest) for themed encounter flashes, Defense Phase shakes, and class-specific ambient overlays.
 - **Combat Engine (optional):** Tracks HP, MERCY, items, currency, kills, LV and party turns in code instead of trusting the AI, and gives you a clickable battle HUD. Needs the **VOHAD Fancy** preset.
 - **World Trackers (optional):** A separate AI call keeps the scene, A-Life, NPCs, locations and news, so the story model doesn't have to write those sheets. It can use a cheaper model through its own Connection Profile.
 
