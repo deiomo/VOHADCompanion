@@ -193,3 +193,95 @@ test('an attack written for an afraid or wildly confused enemy counts for one th
         ai(tag('SKIP', { actor: 'Rowan' }) + tag('ATTACK', { attacker: 'Rock', target: 'Rowan' }))]).state;
     assert.equal(alone.combat.round, 2);
 });
+
+function spareEncounter(enemies = ['Moss'], mercy = 100, cls = 'NORMAL BATTLE') {
+    return {
+        ...ai(tag('ENCOUNTER', { class: cls, enemies })),
+        extra: { vohad_fixes: [{ op: 'mercy', target: enemies[0], value: mercy }] },
+    };
+}
+
+test('a final SPARE requests its reaction once and ends the reply without attacks or options', () => {
+    const first = spareEncounter();
+    const { state } = play([first]);
+    const before = structuredClone(state);
+    for (const playerMessage of ['[Rowan] SPARE → Moss', 'spare Moss', 'I spare Moss.', 'SPARE']) {
+        const prompt = buildStatePrompt(state, { playerMessage });
+        assert.match(prompt, /SPARE confirmed.*Moss's SPARE reaction once/);
+        assert.match(prompt, /Enemies: Moss SPARED this turn/);
+        assert.match(prompt, /Battle over/);
+        assert.doesNotMatch(prompt, /VOHD_(ATTACK|ENV|OPTIONS)|Await engine results|incoming attack/);
+        assert.ok(!rulePhases(state, playerMessage).has('attack'));
+        const action = tag('SPARE', { actor: 'Rowan', target: 'Moss' });
+        assert.ok(prompt.includes(action));
+        const result = play([first, user(playerMessage), ai(action + tag('ATTACK', { attacker: 'Moss' }))]).state;
+        assert.equal(result.combat, null);
+        assert.equal(result.aftermath.outcome, 'victory');
+        assert.equal(result.party[0].hp, 20);
+        assert.doesNotMatch(buildStatePrompt(result), /SPARE reaction/);
+    }
+    assert.deepEqual(state, before);
+});
+
+test('a spare only removes that enemy, including from confused attacks and stale attack tags', () => {
+    const first = spareEncounter(['Moss', 'Moss King']);
+    const playerMessage = '[Rowan] SPARE → Moss';
+    const { state } = play([first]);
+    state.combat.enemies[0].statuses.CONFUSED = 1;
+    const prompt = buildStatePrompt(state, { playerMessage });
+    assert.match(prompt, /Attacking now: Moss King \(only these/);
+    assert.doesNotMatch(prompt, /Moss is CONFUSED/);
+    assert.ok(rulePhases(state, playerMessage).has('attack'));
+    const stale = tag('SPARE', { target: 'Moss' }) + tag('ATTACK', { attacker: 'Moss', name: 'Stale' });
+    const pending = play([first, user(playerMessage), ai(stale)]).state;
+    assert.equal(pending.combat.phase, 'enemy');
+    assert.deepEqual(pending.combat.attacks, []);
+    const real = tag('ATTACK', { attacker: 'Moss King', name: 'Slam' });
+    const result = play([first, user(playerMessage), ai(stale + real)]).state;
+    assert.equal(result.combat.phase, 'defense');
+    assert.deepEqual(result.combat.attacks.map((a) => [a.attacker, a.name]), [['Moss King', 'Slam']]);
+});
+
+test('a SPARE keeps the next companion turn only if another enemy remains', () => {
+    const playerMessage = '[Rowan] SPARE → Moss';
+    for (const enemies of [['Moss'], ['Moss', 'Pup']]) {
+        const { state } = play([spareEncounter(enemies), ai(tag('JOIN', { name: 'Ari' }))]);
+        const prompt = buildStatePrompt(state, { playerMessage });
+        assert.equal(prompt.includes('Ari acts next'), enemies.length > 1);
+        assert.equal(prompt.includes('VOHD_OPTIONS'), enemies.length > 1);
+        assert.doesNotMatch(prompt, /VOHD_ATTACK/);
+        assert.ok(!rulePhases(state, playerMessage).has('attack'));
+    }
+});
+
+test('readiness, failed spares and ambiguous commands never pre-confirm a SPARE', () => {
+    for (const [first, playerMessage] of [
+        [spareEncounter(), '[Rowan] ACT → Moss: CHECK'],
+        [spareEncounter(['Moss'], 99), '[Rowan] SPARE → Moss'],
+        [spareEncounter(['Moss'], 100, 'CLIMAX BATTLE'), '[Rowan] SPARE → Moss'],
+        [spareEncounter(['Moss', 'Pup']), 'spare'],
+        [spareEncounter(['Moss King']), 'spare Moss'],
+        [spareEncounter(), '[Ari] SPARE → Moss'],
+        [spareEncounter(), 'I might spare Moss later'],
+    ]) {
+        const { state } = play([first]);
+        const prompt = buildStatePrompt(state, { playerMessage });
+        assert.doesNotMatch(prompt, /SPARE confirmed/);
+        assert.match(prompt, /VOHD_ATTACK/);
+        assert.ok(rulePhases(state, playerMessage).has('attack'));
+    }
+});
+
+test('stale attacks cannot pass to a different foe or skip a companion turn', () => {
+    const chat = [spareEncounter(['Moss', 'Pup']), ai(tag('JOIN', { name: 'Ari' })),
+        user('[Rowan] SPARE → Moss'),
+        ai(tag('SPARE', { actor: 'Rowan', target: 'Moss' }) + tag('ATTACK', { attacker: 'Moss' }))];
+    const { state } = play(chat);
+    assert.equal(state.combat.phase, 'player');
+    assert.deepEqual(state.combat.attacks, []);
+    assert.match(buildStatePrompt(state), /It is Ari's turn/);
+    const result = play([...chat, user('[Ari] SKIP'), ai(tag('SKIP', { actor: 'Ari' }) + tag('ATTACK', { attacker: 'Moss' }))]).state;
+    assert.equal(result.combat.phase, 'enemy');
+    assert.deepEqual(result.combat.attacks, []);
+    assert.match(buildStatePrompt(result), /Attacking now: Pup /);
+});

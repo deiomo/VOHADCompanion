@@ -1,6 +1,6 @@
 // Turns the engine state into the short block the AI reads before every reply.
 
-import { activeEnemies, canAttack, currentActor, findMember, getLv, waitingMembers, wildAttack } from './core.js';
+import { activeEnemies, canAttack, currentActor, findMember, getLv, previewSpare, waitingMembers, wildAttack } from './core.js';
 import { lvAtmosphere, money } from './rules.js';
 import { encounterLines } from './encounters.js';
 
@@ -13,7 +13,8 @@ function memberLine(member) {
     return `${member.name} HP ${member.hp}/${member.maxHp}${member.downed ? ' DOWNED' : ''}${statusText(member)}`;
 }
 
-function enemyLine(enemy, cls) {
+function enemyLine(enemy, cls, spare) {
+    if (enemy === spare?.target) return `${enemy.name} SPARED this turn`;
     if (enemy.state !== 'active') return `${enemy.name} ${enemy.state.toUpperCase()}`;
     const mercy = cls === 'CLIMAX BATTLE' ? 'MERCY disabled' : `MERCY ${enemy.mercy}%${enemy.mercy >= 100 ? ' (can be SPARED)' : ''}`;
     return `${enemy.name} HP ${enemy.hp}/${enemy.maxHp} | ${mercy}${statusText(enemy)}`;
@@ -89,7 +90,7 @@ function attackLines(state, ask = ATTACK_ASK, attackers = false) {
 const NO_NUMBERS = 'Narrate only the attempt. No stats or fallen foes. Await engine results.';
 
 /** What the AI has to do in this reply, one instruction per line (bulleted by the caller). */
-function jobLines(state, playerMessage, encounter) {
+function jobLines(state, playerMessage, encounter, spare) {
     const combat = state.combat;
     if (state.gameOver) {
         return ['GAME OVER. No new encounters or rewards.'];
@@ -112,6 +113,21 @@ function jobLines(state, playerMessage, encounter) {
             if (!after.length) return ['Nobody else acts this round.', ...attackLines(state), ENV_ASK];
             return [`Then stop. ${after[0].name} acts next: end with \`VOHD_OPTIONS\` of ACT ideas for ${after[0].name}.`, ...(combat.env ? [] : [ENV_ASK])];
         };
+        if (spare) {
+            const { target, remaining } = spare;
+            const tag = JSON.stringify({ actor: actor.name, target: target.name });
+            const lines = [
+                `SPARE confirmed. Narrate ${target.name}'s SPARE reaction once now, following the active preset. They leave combat immediately and cannot attack.`,
+                `Write \`<!-- VOHD_SPARE ${tag} -->\`.`,
+            ];
+            if (!remaining.length) return [...lines, 'Battle over. Stop after the SPARE tag. No attacks, defense or next turn.'];
+            lines.push(`Still fighting: ${remaining.map((enemy) => enemy.name).join(', ')}.`);
+            if (waiting.length > 1) return [...lines, ...nextUp(waiting.slice(1))];
+            // CONFUSED targets, FEAR and the attacker list must all use the post-SPARE roster.
+            const next = { ...state, combat: { ...combat, enemies: remaining } };
+            const ask = remaining.some((enemy) => canAttack(next, enemy)) ? ATTACK_ASK : 'No attacks against the party this round.';
+            return [...lines, ...attackLines(next, ask, true), ENV_ASK];
+        }
         const team = teamFromMessage(state, playerMessage);
         if (team) {
             const members = team.includes(actor) ? team : [actor, ...team];
@@ -157,6 +173,7 @@ function jobLines(state, playerMessage, encounter) {
  */
 export function buildStatePrompt(state, { playerMessage = '', encounter = null } = {}) {
     const lv = getLv(state);
+    const spare = previewSpare(state, playerMessage);
     const [pc, ...companions] = state.party;
     const lines = [
         '## Rule: [VOHAD ENGINE]\nNumbers are final. Never invent or narrate them.',
@@ -169,14 +186,14 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
         const phase = { player: 'PLAYER PHASE', enemy: 'ENEMY TURN', defense: 'DEFENSE PHASE' }[combat.phase];
         lines.push(`Combat: ${combat.cls} | Round ${combat.round} | ${phase}`);
         if (combat.theme) lines.push(`Encounter theme: ${combat.theme} (keep it until the fight ends)`);
-        lines.push(`Enemies: ${combat.enemies.map((enemy) => enemyLine(enemy, combat.cls)).join('; ')}`);
+        lines.push(`Enemies: ${combat.enemies.map((enemy) => enemyLine(enemy, combat.cls, spare)).join('; ')}`);
         lines.push(envLine(combat.env));
         if (combat.phase === 'player') {
             const done = state.party.filter((m) => combat.acted.includes(m.name)).map((m) => m.name);
             const order = waitingMembers(state).map((m) => m.name);
             lines.push(`Turn order left: ${order.join(' → ')}${done.length ? ` (done: ${done.join(', ')})` : ''}`);
         }
-        const attacksDue = combat.phase !== 'player' || waitingMembers(state).length <= 1;
+        const attacksDue = combat.phase !== 'player' || (waitingMembers(state).length <= 1 && spare?.remaining.length !== 0);
         const habits = attacksDue ? defenseLog(state, combat.phase === 'defense' ? [...new Set(combat.attacks.flatMap((attack) => attack.hits.map((hit) => hit.name)))] : null) : '';
         if (habits) lines.push(habits);
         if (!activeEnemies(state).length) lines.push('No enemies remain.');
@@ -185,7 +202,7 @@ export function buildStatePrompt(state, { playerMessage = '', encounter = null }
     if (results.length) {
         lines.push(`Last results: ${results.map((event) => event.text).join(' ')}`);
     }
-    lines.push('### YOUR JOB THIS REPLY:', ...jobLines(state, playerMessage, encounter).map((line) => `* ${line}`));
+    lines.push('### YOUR JOB THIS REPLY:', ...jobLines(state, playerMessage, encounter, spare).map((line) => `* ${line}`));
     return lines.join('\n');
 }
 

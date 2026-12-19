@@ -1,7 +1,7 @@
 // Draws the engine's battle HUD above the chat box and the result lines under messages.
 // Everything is built with DOM calls and textContent: names come from the AI.
 
-import { activeEnemies, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
+import { activeEnemies, canSpare, currentActor, getLv, recapLine, waitingMembers } from './engine/core.js';
 import { money, statusInfo } from './engine/rules.js';
 import { hasIcon, pixelSvg } from './pixelIcons.js';
 import { placeHud } from './hudWindow.js';
@@ -369,7 +369,7 @@ function playerMenu(state, actor, send) {
         }
     } else if (ui.menu === 'MERCY') {
         sub.append(optionRow('Spare', enemies.map((enemy) => {
-            const ready = combat.cls !== 'CLIMAX BATTLE' && enemy.mercy >= 100;
+            const ready = canSpare(combat, enemy);
             const label = combat.cls === 'CLIMAX BATTLE' ? `${enemy.name} · locked` : `${enemy.name} · ${enemy.mercy}%`;
             return opt(label, `${who} SPARE → ${enemy.name}`, true, { disabled: !ready, title: ready ? '' : 'MERCY must reach 100%', className: ready ? 'is-spareable' : '' });
         })));
