@@ -6,10 +6,10 @@ import { makeStored, replayWorld } from '../modules/trackers/core.js';
 
 const ai = (mes) => ({ mes, is_user: false, extra: {} });
 const user = (mes) => ({ mes, is_user: true, extra: {} });
-const tag = (name, data) => `<!-- VOHD_${name} ${JSON.stringify(data)} -->`;
+const tag = (name, data) => `<!-- RPG_${name} ${JSON.stringify(data)} -->`;
 const tracked = (mes, update) => {
     const message = ai(mes);
-    message.extra.vohad_world = makeStored(message, update);
+    message.extra.momentum_world = makeStored(message, update);
     return message;
 };
 
@@ -67,9 +67,9 @@ test('combat invalidates old edits, role changes, corrections and campaign setti
     chat[0].is_system = false;
     chat[0].is_user = true;
     play(chat, options);
-    chat[1].extra.vohad_fixes = [{ op: 'hp', value: 12 }];
+    chat[1].extra.momentum_fixes = [{ op: 'hp', value: 12 }];
     play(chat, options);
-    chat[1].extra.vohad_fixes[0].value = 5;
+    chat[1].extra.momentum_fixes[0].value = 5;
     play(chat, options);
     options.carry.gold = 30;
     play(chat, options);
@@ -87,11 +87,11 @@ test('saving an encounter, telling the AI and changing a roll invalidate the rig
     chat[0].send_date = 'new seed';
     play(chat, options);
     const extra = chat[0].extra;
-    extra.vohad_encounter = { hit: true, theme: 'Cave', tracked: true };
+    extra.momentum_encounter = { hit: true, theme: 'Cave', tracked: true };
     assert.equal(play(chat, options).state.combat.theme, undefined);
-    extra.vohad_enc_told = 0;
+    extra.momentum_enc_told = 0;
     assert.equal(play(chat, options).state.combat.theme, 'Cave');
-    extra.vohad_encounter.theme = 'Sea';
+    extra.momentum_encounter.theme = 'Sea';
     assert.equal(play(chat, options).state.combat.theme, 'Sea');
     play(chat, { encounters: null });
 });
@@ -111,9 +111,9 @@ test('world checkpoints keep pending NPC evidence, reply counts and history boun
     chat[1].mes = 'Edited';
     play(chat);
     chat[1].mes = 'Lake';
-    chat[1].extra.vohad_world.update.scene.npcs = [];
+    chat[1].extra.momentum_world.update.scene.npcs = [];
     play(chat);
-    chat.at(-1).extra.vohad_world = makeStored(chat.at(-1), { scene: { zone: 'Safe' } });
+    chat.at(-1).extra.momentum_world = makeStored(chat.at(-1), { scene: { zone: 'Safe' } });
     play(chat);
     chat.splice(0, 1);
     play(chat);

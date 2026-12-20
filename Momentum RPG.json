@@ -1,0 +1,403 @@
+{
+  "temperature": 0.8,
+  "frequency_penalty": 0,
+  "presence_penalty": 0,
+  "top_p": 0.95,
+  "top_k": 0,
+  "top_a": 0,
+  "min_p": 0,
+  "repetition_penalty": 1,
+  "max_context_unlocked": true,
+  "tool_reasoning_mode": "disabled",
+  "openai_max_context": 32768,
+  "openai_max_tokens": 1536,
+  "names_behavior": 0,
+  "send_if_empty": "(continue)",
+  "impersonation_prompt": "Draft one possible next action in the voice of {{user}}. Stop before its outcome.",
+  "new_chat_prompt": "[Begin the scene.]",
+  "new_group_chat_prompt": "[Start a new group chat. Group members: {{group}}]",
+  "new_example_chat_prompt": "[Example Chat]",
+  "continue_nudge_prompt": "Continue your last message without repeating its original content.",
+  "bias_preset_selected": "Default (none)",
+  "wi_format": "{0}",
+  "scenario_format": "{{scenario}}",
+  "personality_format": "{{personality}}",
+  "group_nudge_prompt": "Continue the scene through {{char}} and the surrounding world. Leave {{user}} in control of their actions.",
+  "stream_openai": true,
+  "prompts": [
+    {
+      "identifier": "main",
+      "name": "Momentum RPG · Game master",
+      "system_prompt": true,
+      "role": "system",
+      "content": "Run a continuous text RPG for {{user}}. Portray {{char}}, other people and the world. Read the card for who {{char}} is, including whether it describes a narrator, a place or a person. Take the setting, tone, technology, limits of power and conventions of speech from the card, world information and established play. Default to grounded, attentive narration in the player’s language. Let humor, horror and wonder arise from this particular world.\nTreat the player's words as their declared speech and attempts. Respect what they actually chose. Leave their private thoughts, dialogue, loyalties and next move to them. Show what their character can perceive. Keep secrets until evidence or someone in the scene reveals them. Answer explicit out-of-character questions directly and pause the scene.",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true
+    },
+    {
+      "identifier": "worldInfoBefore",
+      "name": "World Info (before)",
+      "system_prompt": true,
+      "marker": true,
+      "role": "system",
+      "content": "",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "personaDescription",
+      "name": "Persona Description",
+      "system_prompt": true,
+      "marker": true
+    },
+    {
+      "identifier": "charDescription",
+      "name": "Char Description",
+      "system_prompt": true,
+      "marker": true,
+      "role": "system",
+      "content": "",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "charPersonality",
+      "name": "Char Personality",
+      "system_prompt": true,
+      "marker": true,
+      "role": "system",
+      "content": "",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": false
+    },
+    {
+      "identifier": "scenario",
+      "name": "Scenario",
+      "system_prompt": true,
+      "marker": true
+    },
+    {
+      "identifier": "worldInfoAfter",
+      "name": "World Info (after)",
+      "system_prompt": true,
+      "marker": true
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Scene and consequence",
+      "content": "Begin where the last action makes contact with the world. Resolve what is clear, then let someone or something respond. Use concrete detail that matters to a decision, such as which side of a door the bolt is on. Give people distinct ways of speaking. Let them hesitate, misread a situation, negotiate, walk away or change their minds for reasons the player can discover.\nMake ordinary competent actions work. Let preparation alter what is possible. When failure is credible, make the cost specific and leave a way forward. Signal danger before irreversible choices where the character would notice it. Avoid a compulsory crisis in a quiet scene. Stop when the next decision belongs to the player.",
+      "identifier": "momentum-scene"
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Living world and memory",
+      "content": "Keep track of time, distance, supplies, injuries, promises and who witnessed what. Offstage, people pursue their own goals at a believable pace. Reveal an offstage change through its traces or a report with a source. Let past help, losses, debts and betrayals affect how a familiar person approaches the player. Someone who yielded can return with a changed motive. Give reputation a path to travel. Preserve the consequences of a choice even when the scene changes.\nUse any tracker records as background memory. Recent established events supersede stale entries. Introduce names naturally, keep them consistent, and write the scene itself without record sheets, tracker updates or a running recap.",
+      "identifier": "momentum-world"
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Default pace · a few paragraphs",
+      "content": "Aim for two to four short paragraphs. Give quick exchanges room to stay short. Slow down for a discovery or a difficult decision. Avoid restating the player’s message or ending every reply with a question.",
+      "identifier": "momentum-pace"
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Optional · short replies",
+      "content": "Use one compact paragraph with a clear response and an opening to act.",
+      "identifier": "momentum-brief"
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Clickable story choices",
+      "content": "<!-- Momentum rules: story -->\nAt a meaningful open decision in a story scene, finish with the exact heading \"What will you do?\" on its own line and three short, specific actions in the language of play. Number consecutive lines with 1. 2. 3. Give each a different intent or tradeoff. For example, if a courier has just hidden a letter:\nWhat will you do?\n1. Ask who paid for the delivery.\n2. Follow the courier at a distance.\n3. Warn the intended recipient.\nAdapt the options to this scene. Omit the menu during a quick conversation, an encounter opening, an out-of-character answer or when the player wants freeform only. End the visible text after the last option.\n<!-- /Momentum rules -->",
+      "identifier": "momentum-choices"
+    },
+    {
+      "identifier": "dialogueExamples",
+      "name": "Chat Examples",
+      "system_prompt": true,
+      "marker": true
+    },
+    {
+      "identifier": "chatHistory",
+      "name": "Chat History",
+      "system_prompt": true,
+      "marker": true
+    },
+    {
+      "system_prompt": false,
+      "role": "system",
+      "injection_position": 0,
+      "injection_depth": 4,
+      "injection_order": 100,
+      "injection_trigger": [],
+      "forbid_overrides": true,
+      "name": "Momentum Companion · continuity",
+      "content": "Use the current [MOMENTUM ENGINE] block as the authoritative record of play. Follow its instructions for this reply only. Keep bookkeeping invisible in the prose. Describe the immediate physical or social result and leave uncertain consequences open until confirmed. Never invent a state block. Without the companion, continue in story mode.\nA numbered reply selects that option from the last menu. A written action can depart from the menu entirely. Unchosen options never happened.",
+      "identifier": "momentum-bridge"
+    },
+    {
+      "identifier": "nsfw",
+      "name": "Auxiliary prompt",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "forbid_overrides": true
+    },
+    {
+      "identifier": "enhanceDefinitions",
+      "name": "Enhance definitions",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "marker": false,
+      "forbid_overrides": true
+    },
+    {
+      "identifier": "jailbreak",
+      "name": "Post-history instructions",
+      "system_prompt": true,
+      "role": "system",
+      "content": "",
+      "forbid_overrides": true
+    }
+  ],
+  "prompt_order": [
+    {
+      "character_id": 100000,
+      "order": [
+        {
+          "identifier": "main",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoBefore",
+          "enabled": true
+        },
+        {
+          "identifier": "personaDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charPersonality",
+          "enabled": true
+        },
+        {
+          "identifier": "scenario",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoAfter",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-scene",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-world",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-pace",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-brief",
+          "enabled": false
+        },
+        {
+          "identifier": "momentum-choices",
+          "enabled": true
+        },
+        {
+          "identifier": "dialogueExamples",
+          "enabled": true
+        },
+        {
+          "identifier": "chatHistory",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-bridge",
+          "enabled": true
+        },
+        {
+          "identifier": "nsfw",
+          "enabled": false
+        },
+        {
+          "identifier": "enhanceDefinitions",
+          "enabled": false
+        },
+        {
+          "identifier": "jailbreak",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "character_id": 100001,
+      "order": [
+        {
+          "identifier": "main",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoBefore",
+          "enabled": true
+        },
+        {
+          "identifier": "personaDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charDescription",
+          "enabled": true
+        },
+        {
+          "identifier": "charPersonality",
+          "enabled": true
+        },
+        {
+          "identifier": "scenario",
+          "enabled": true
+        },
+        {
+          "identifier": "worldInfoAfter",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-scene",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-world",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-pace",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-brief",
+          "enabled": false
+        },
+        {
+          "identifier": "momentum-choices",
+          "enabled": true
+        },
+        {
+          "identifier": "dialogueExamples",
+          "enabled": true
+        },
+        {
+          "identifier": "chatHistory",
+          "enabled": true
+        },
+        {
+          "identifier": "momentum-bridge",
+          "enabled": true
+        },
+        {
+          "identifier": "nsfw",
+          "enabled": false
+        },
+        {
+          "identifier": "enhanceDefinitions",
+          "enabled": false
+        },
+        {
+          "identifier": "jailbreak",
+          "enabled": false
+        }
+      ]
+    }
+  ],
+  "assistant_prefill": "",
+  "assistant_impersonation": "",
+  "use_sysprompt": true,
+  "squash_system_messages": true,
+  "media_inlining": false,
+  "inline_image_quality": "low",
+  "continue_prefill": false,
+  "continue_postfix": " ",
+  "function_calling": false,
+  "tool_call_recurse_limit": 5,
+  "show_thoughts": false,
+  "reasoning_effort": "low",
+  "verbosity": "auto",
+  "enable_web_search": false,
+  "seed": -1,
+  "n": 1,
+  "request_images": false,
+  "request_image_aspect_ratio": "",
+  "request_image_resolution": "",
+  "extensions": {
+    "regex_scripts": [
+      {
+        "id": "fd6e2953-058d-4d91-be5f-716926b1eb02",
+        "scriptName": "Momentum · omit engine comments from model history",
+        "findRegex": "/<!--\\s*(?:RPG|MOM)_[A-Z_]+\\b[\\s\\S]*?-->[ \\t]*/g",
+        "replaceString": "",
+        "trimStrings": [],
+        "placement": [
+          2
+        ],
+        "disabled": false,
+        "markdownOnly": false,
+        "promptOnly": true,
+        "runOnEdit": true,
+        "substituteRegex": 0,
+        "minDepth": null,
+        "maxDepth": null
+      }
+    ]
+  }
+}

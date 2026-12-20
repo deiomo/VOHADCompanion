@@ -28,7 +28,7 @@ function safely(fn, fallback) {
     try {
         return fn();
     } catch (error) {
-        console.warn('[VOHAD Companion] Debug info: one part failed.', error);
+        console.warn('[Momentum Companion] Debug info: one part failed.', error);
         return fallback;
     }
 }
@@ -67,7 +67,7 @@ export async function gatherDebugData(getSettings) {
         chatLength: chat.length,
         hiddenCount: chat.filter((message) => message?.is_system && !isSystemMessage(message)).length,
         group: Boolean(context.groupId),
-        carried: Boolean(context.chatMetadata?.vohad_carry),
+        carried: Boolean(context.chatMetadata?.momentum_carry),
         check: safely(() => runCheck(getSettings), []),
         engine: engine && { ...engine, events: undefined },
         world: world && { npcs: world.npcs.length, majors: world.npcs.filter((npc) => npc.tier === 'major').length, locations: world.locations.length, news: world.news.length, scene: Boolean(world.scene) },
@@ -92,30 +92,30 @@ async function copyText(text, area) {
     }
 }
 
-/** Wand menu, settings button and `/vohad debug`. Returns the report text. */
+/** Wand menu, settings button and `/momentum debug`. Returns the report text. */
 export async function showDebugInfo(getSettings) {
     const context = getContext();
     const report = buildDebugReport(await gatherDebugData(getSettings));
     const box = document.createElement('div');
-    box.className = 'vohad-debug-popup';
+    box.className = 'momentum-debug-popup';
     const title = document.createElement('h3');
-    title.textContent = 'VOHAD debug info';
+    title.textContent = 'Momentum debug info';
     const hint = document.createElement('p');
-    hint.className = 'vohad-muted';
+    hint.className = 'momentum-muted';
     hint.textContent = 'Paste this into a bug report. It has no story text and no API keys, but it does show character and party names and the engine tags from the last replies: read it before you share it.';
     const area = document.createElement('textarea');
-    area.className = 'text_pole vohad-debug-text';
+    area.className = 'text_pole momentum-debug-text';
     area.readOnly = true;
     area.rows = 16;
     area.value = report;
     const copy = document.createElement('button');
     copy.type = 'button';
-    copy.className = 'menu_button vohad-debug-copy';
+    copy.className = 'menu_button momentum-debug-copy';
     copy.textContent = 'Copy';
     copy.addEventListener('click', async () => {
         const ok = await copyText(report, area);
         copy.textContent = ok ? 'Copied!' : 'Select the text and copy it';
-        if (ok) toastr.success('Debug info copied.', 'VOHAD');
+        if (ok) toastr.success('Debug info copied.', 'Momentum');
     });
     box.append(title, hint, area, copy);
     await context.callGenericPopup(box, context.POPUP_TYPE?.TEXT ?? 1, '', { wide: true, allowVerticalScrolling: true, okButton: 'Close' });

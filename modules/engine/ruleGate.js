@@ -1,19 +1,16 @@
 // Sends only the rules a reply needs. V5 wraps conditional instructions in
-//   <!-- VOHAD rules: turn, defense --> ... <!-- /VOHAD rules -->
+//   <!-- Momentum rules: turn, defense --> ... <!-- /Momentum rules -->
 // and the extension drops the blocks whose phases don't match this reply. The rules stay in the
 // preset, so editing them needs no extension update. Blocks without markers are always sent.
 
-import { activeEnemies, getLv, previewTurn } from './core.js';
-import { LV_TIERS, lvTier } from './rules.js';
-
-/** "combat" matches any fight. Each lvN selector names the first LV of an atmosphere tier. */
-const tiers = LV_TIERS.map(({ min }) => `lv${min}`);
-export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'action', 'attack', 'defense', 'climax', ...tiers];
+import { activeEnemies, previewTurn } from './core.js';
+export const RULE_PHASES = ['story', 'aftermath', 'combat', 'turn', 'action', 'attack', 'defense', 'climax'];
 
 // The body can't contain another start marker, so a block whose end marker was deleted doesn't
 // swallow the next block: its start marker is dropped and its text is kept.
-const BLOCK = /<!--\s*VOHAD rules:\s*([^>]*?)\s*-->((?:(?!<!--\s*VOHAD rules:)[\s\S])*?)<!--\s*\/\s*VOHAD rules\s*-->[ \t]*(\n?)/gi;
-const LONE_MARKER = /<!--\s*\/?\s*VOHAD rules\b[^>]*-->[ \t]*\n?/gi;
+const BLOCK =
+    /<!--\s*Momentum rules:\s*([^>]*?)\s*-->((?:(?!<!--\s*Momentum rules:)[\s\S])*?)<!--\s*\/\s*Momentum rules\s*-->[ \t]*(\n?)/gi;
+const LONE_MARKER = /<!--\s*\/?\s*Momentum rules\b[^>]*-->[ \t]*\n?/gi;
 
 /**
  * What the next reply has to do, as rule phases.
@@ -23,7 +20,6 @@ const LONE_MARKER = /<!--\s*\/?\s*VOHAD rules\b[^>]*-->[ \t]*\n?/gi;
  */
 export function rulePhases(state, playerMessage = '') {
     const phases = new Set();
-    if (Number.isFinite(state?.kills)) phases.add(`lv${lvTier(getLv(state)).min}`);
     if (state?.gameOver) return phases;
     const combat = state?.combat;
     if (!combat) {
@@ -32,7 +28,7 @@ export function rulePhases(state, playerMessage = '') {
         return phases;
     }
     phases.add('combat');
-    if (combat.cls === 'CLIMAX BATTLE' || combat.cls === 'BATTLE OF HOPES AND DREAMS') phases.add('climax');
+    if (combat.cls === 'CLIMAX BATTLE') phases.add('climax');
     if (combat.phase === 'player') {
         phases.add('turn');
         phases.add('action');
@@ -49,7 +45,10 @@ export function rulePhases(state, playerMessage = '') {
 }
 
 function parsePhases(list) {
-    return String(list ?? '').toLowerCase().split(/[\s,;|]+/).filter(Boolean);
+    return String(list ?? '')
+        .toLowerCase()
+        .split(/[\s,;|]+/)
+        .filter(Boolean);
 }
 
 /**
@@ -58,14 +57,12 @@ function parsePhases(list) {
  * @param {Set<string>|null} phases null keeps every block (only the markers are removed)
  */
 export function gateText(text, phases) {
-    if (typeof text !== 'string' || !/VOHAD rules\b/i.test(text)) return text;
+    if (typeof text !== 'string' || !/Momentum rules\b/i.test(text)) return text;
     const out = text.replace(BLOCK, (_match, list, body, newline) => {
         const wanted = parsePhases(list);
         // A block that names no known phase is kept, so a typo never hides rules.
         const known = wanted.filter((phase) => RULE_PHASES.includes(phase));
-        // With no LV information (e.g. a phase-only preview), keep the whole progression.
-        const keep = !phases || !known.length || known.some((phase) => phases.has(phase))
-            || (known.some((phase) => tiers.includes(phase)) && !tiers.some((tier) => phases.has(tier)));
+        const keep = !phases || !known.length || known.some((phase) => phases.has(phase));
         return keep ? body.replace(/^[ \t]*\n/, '').replace(/\n[ \t]*$/, '') + newline : '';
     });
     return out.replace(LONE_MARKER, '');
@@ -98,7 +95,12 @@ export function gateMessages(messages, phases) {
                     const before = part.text.length;
                     part.text = gateText(part.text, phases);
                     removed += before - part.text.length;
-                    if (message.role === 'system' && before > part.text.length && !part.text.trim() && part.type === 'text') {
+                    if (
+                        message.role === 'system' &&
+                        before > part.text.length &&
+                        !part.text.trim() &&
+                        part.type === 'text'
+                    ) {
                         parts.splice(j, 1);
                         emptied = true;
                     }

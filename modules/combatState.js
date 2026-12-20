@@ -20,14 +20,14 @@ export function parseCombatState(chat, stoppedMessages) {
 
         const text = message.mes;
         if (!text.includes('<!--')) continue;
-        const markers = [...text.matchAll(/<!--\s*(VOHD_PLAYER_START|VOHD_DEFENSE_START|VOHD_RESULT_START|game_over)\s*-->/gi)];
+        const markers = [...text.matchAll(/<!--\s*(RPG_PLAYER_START|RPG_DEFENSE_START|RPG_RESULT_START|game_over)\s*-->/gi)];
         // Limit each field to its own block, even when a reply contains multiple phases.
         let end = text.length;
         for (const marker of markers.reverse()) {
             const block = text.slice(marker.index + marker[0].length, end);
             end = marker.index;
             const kind = marker[1].toUpperCase();
-            if (kind === 'GAME_OVER' || kind === 'VOHD_RESULT_START') {
+            if (kind === 'GAME_OVER' || kind === 'RPG_RESULT_START') {
                 if (combatState) return combatState;
                 if (kind === 'GAME_OVER') return { ...IDLE_STATE, isGameOver: true };
 
@@ -38,7 +38,7 @@ export function parseCombatState(chat, stoppedMessages) {
 
             // Keep the newest phase, looking farther back only for a missing class.
             combatState ??= {
-                ...IDLE_STATE, inCombat: true, isDefense: kind === 'VOHD_DEFENSE_START', battleClass: 'NORMAL BATTLE',
+                ...IDLE_STATE, inCombat: true, isDefense: kind === 'RPG_DEFENSE_START', battleClass: 'NORMAL BATTLE',
             };
             const battleClass = block.match(/\[CLASS\]\s*\n[ \t]*([^\r\n]+)/i)?.[1].trim().toUpperCase();
             if (BATTLE_CLASSES.includes(battleClass)) return { ...combatState, battleClass };

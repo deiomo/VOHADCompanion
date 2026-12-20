@@ -42,7 +42,7 @@ export function buildDebugReport(data = {}) {
     const add = (...more) => lines.push(...more);
     const section = (title) => add('', `## ${title}`);
 
-    add('VOHAD Companion debug report');
+    add('Momentum Companion debug report');
     add(`Made: ${data.at ?? new Date().toISOString()}`);
     add(`Extension: ${data.extVersion ?? '?'} · ${data.stVersion ?? 'SillyTavern ?'}`);
     add(`API: ${data.mainApi ?? '?'}${data.source ? ` / ${data.source}` : ''}${data.model ? ` · model ${data.model}` : ''}`);

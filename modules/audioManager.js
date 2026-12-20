@@ -4,7 +4,6 @@ const BASE_AUDIO_PATH = new URL('../audio', import.meta.url).pathname;
 // Bundled tracks whose intro plays once before a looping section (times in seconds).
 // Tracks not listed here loop the whole file.
 const TRACK_LOOPS = {
-    'hopes_and_dreams.mp3': { start: 181.9, end: 288.539854 },
 };
 
 const START_FADE_MS = 600;
@@ -195,7 +194,7 @@ function createElementTrack(url) {
         } catch (error) {
             if (error?.name === 'NotAllowedError') return 'blocked';
             if (error?.name === 'AbortError') return 'aborted';
-            console.warn('[VOHAD Companion] Could not play the battle track.', error);
+            console.warn('[Momentum Companion] Could not play the battle track.', error);
             return 'error';
         }
         // A slow play() must not undo a stop while the element is fading out.
@@ -272,18 +271,18 @@ async function playOneShot(url) {
     } catch (error) {
         activeCues.delete(sfx);
         if (error?.name !== 'NotAllowedError' && error?.name !== 'AbortError') {
-            console.warn('[VOHAD Companion] Could not play a battle sound cue.', error);
+            console.warn('[Momentum Companion] Could not play a battle sound cue.', error);
         }
     }
 }
 
 function showPlayResult(result) {
-    const playBtn = pillEl?.querySelector('.vohad-pill-play');
+    const playBtn = pillEl?.querySelector('.momentum-pill-play');
     if (!playBtn || result === 'aborted') return;
     const alreadyShown = !playBtn.hidden;
     playBtn.hidden = result === 'playing';
     if (result === 'error' && !alreadyShown && typeof toastr !== 'undefined') {
-        toastr.warning('Could not play the battle track. Check the uploaded file or audio URL.', 'VOHAD Companion');
+        toastr.warning('Could not play the battle track. Check the uploaded file or audio URL.', 'Momentum Companion');
     }
 }
 
@@ -291,17 +290,17 @@ function ensureAudioPill(settings, onSettingsChange) {
     if (pillEl) return pillEl;
 
     pillEl = document.createElement('div');
-    pillEl.id = 'vohad-audio-pill';
-    pillEl.className = 'vohad-audio-pill hidden';
+    pillEl.id = 'momentum-audio-pill';
+    pillEl.className = 'momentum-audio-pill hidden';
     pillEl.innerHTML = `
-        <button type="button" class="vohad-pill-play" hidden>Play Battle Music</button>
-        <button type="button" class="vohad-pill-mute" title="Mute or unmute battle music">🔊</button>
-        <input type="range" class="vohad-pill-vol" aria-label="Battle volume" min="0" max="1" step="0.05">
+        <button type="button" class="momentum-pill-play" hidden>Play Battle Music</button>
+        <button type="button" class="momentum-pill-mute" title="Mute or unmute battle music">🔊</button>
+        <input type="range" class="momentum-pill-vol" aria-label="Battle volume" min="0" max="1" step="0.05">
     `;
 
-    const muteBtn = pillEl.querySelector('.vohad-pill-mute');
-    const volSlider = pillEl.querySelector('.vohad-pill-vol');
-    const playBtn = pillEl.querySelector('.vohad-pill-play');
+    const muteBtn = pillEl.querySelector('.momentum-pill-mute');
+    const volSlider = pillEl.querySelector('.momentum-pill-vol');
+    const playBtn = pillEl.querySelector('.momentum-pill-play');
 
     playBtn.addEventListener('click', async () => {
         const track = currentTrack;
@@ -379,7 +378,7 @@ export function updateAudioForState(state, prevState, settings, onSettingsChange
         ensureAudioPill(settings, onSettingsChange).classList.remove('hidden');
         syncPill(settings);
         if (desiredUrl !== currentTrackUrl) {
-            pillEl.querySelector('.vohad-pill-play').hidden = true;
+            pillEl.querySelector('.momentum-pill-play').hidden = true;
             playTrack(desiredUrl, getLoopPoints(desiredRaw));
         } else if (currentTrack && !currentTrack.isPlaying()) {
             const track = currentTrack;
@@ -399,17 +398,17 @@ export function updateAudioForState(state, prevState, settings, onSettingsChange
 
 function syncPill(settings) {
     if (!pillEl) return;
-    const muteBtn = pillEl.querySelector('.vohad-pill-mute');
+    const muteBtn = pillEl.querySelector('.momentum-pill-mute');
     muteBtn.textContent = settings.audio.muted ? '🔇' : '🔊';
     muteBtn.setAttribute('aria-label', settings.audio.muted ? 'Unmute battle audio' : 'Mute battle audio');
-    pillEl.querySelector('.vohad-pill-vol').value = String(settings.audio.volume);
+    pillEl.querySelector('.momentum-pill-vol').value = String(settings.audio.volume);
 }
 
 export function applyVolumeFromSettings(settings) {
     setMasterVolume(settings);
     syncPill(settings);
-    const volume = document.getElementById('vohad_audio_volume');
-    const label = document.getElementById('vohad_audio_volume_val');
+    const volume = document.getElementById('momentum_audio_volume');
+    const label = document.getElementById('momentum_audio_volume_val');
     if (volume) volume.value = String(settings.audio.volume);
     if (label) label.textContent = settings.audio.muted ? 'muted' : `${Math.round(settings.audio.volume * 100)}%`;
 }

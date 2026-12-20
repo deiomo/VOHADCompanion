@@ -17,7 +17,7 @@ async function uploadAudio(file) {
     }
 
     const stem = file.name.slice(0, -extension.length).replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 80);
-    const filename = `vohad-${stem || 'audio'}-${uuidv4()}${extension}`;
+    const filename = `momentum-${stem || 'audio'}-${uuidv4()}${extension}`;
     const dataUrl = await getBase64Async(file);
     const path = await uploadFileAttachment(filename, dataUrl.slice(dataUrl.indexOf(',') + 1));
     if (!path) throw new Error('Upload failed. Check the connection and try again.');
@@ -46,7 +46,7 @@ function saveAudioAssignment() {
 
 export function bindAudioSource(input, settings, defaultTrack) {
     const controls = document.createElement('div');
-    controls.className = 'vohad-audio-source';
+    controls.className = 'momentum-audio-source';
     input.before(controls);
     controls.appendChild(input);
 
@@ -73,7 +73,7 @@ export function bindAudioSource(input, settings, defaultTrack) {
     const reset = defaultTrack ? addButton('Default') : null;
 
     const status = document.createElement('div');
-    status.className = 'vohad-upload-status';
+    status.className = 'momentum-upload-status';
     status.setAttribute('role', 'status');
     controls.after(status);
 

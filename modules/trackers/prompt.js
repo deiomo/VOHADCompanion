@@ -8,7 +8,8 @@ const cut = (text, max) => {
     return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 };
 
-export const TRACKER_INSTRUCTIONS = `#### Tracker: VOHAD world update
+export const TRACKER_INSTRUCTIONS = `#### Tracker: Momentum world update
+Track the living world of a text RPG. Use the setting and tone of the current character card.
 update from the newest message. use stated or clearly implied facts, exact names and brief entries. omit unknown fields.
 *  treat proposed actions as possibilities until chosen and resolved.
 *  return ONE JSON object only, from { to }, without Markdown or commentary.
@@ -121,7 +122,7 @@ const MAX_RECENT_MINORS = 10;
  *   in it and the place are sent (world activity, news and the known lists wait until after).
  */
 export function buildWorldPrompt(world, { mentions = '', battle = false } = {}) {
-    const lines = [`#### Tracker: [VOHAD WORLD]${battle ? ' (battle)' : ''}\nfollow these facts. leave sheets to the tracker.`];
+    const lines = [`#### Tracker: [Momentum WORLD]${battle ? ' (battle)' : ''}\nfollow these facts. leave sheets to the tracker.`];
     const scene = world.scene;
     if (scene) {
         const where = [scene.region, scene.location].filter(Boolean).join(' › ');

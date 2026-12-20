@@ -59,16 +59,16 @@ export function switchProfile(targetMode, settings) {
             activeMode = targetMode;
             activeProfileId = profile.id;
             failedProfileReference = null;
-            console.log(`[VOHAD Companion] Switched Connection Profile -> ${profile.name}`);
+            console.log(`[Momentum Companion] Switched Connection Profile -> ${profile.name}`);
             if (settings.modelSwitcher.showToast && typeof toastr !== 'undefined') {
-                toastr.info(`Switched profile to ${profile.name}`, 'VOHAD Companion', { timeOut: 2500, escapeHtml: true });
+                toastr.info(`Switched profile to ${profile.name}`, 'Momentum Companion', { timeOut: 2500, escapeHtml: true });
             }
         } catch (err) {
             if (failedProfileReference !== reference) {
                 failedProfileReference = reference;
-                console.error(`[VOHAD Companion] Failed to switch to the ${roleName} profile:`, err);
+                console.error(`[Momentum Companion] Failed to switch to the ${roleName} profile:`, err);
                 if (typeof toastr !== 'undefined') {
-                    toastr.warning(`Could not switch to the ${roleName} profile. Check the Connection Profile selected in VOHAD Companion.`, 'VOHAD Companion');
+                    toastr.warning(`Could not switch to the ${roleName} profile. Check the Connection Profile selected in Momentum Companion.`, 'Momentum Companion');
                 }
             }
         }

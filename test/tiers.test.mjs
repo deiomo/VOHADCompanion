@@ -11,7 +11,7 @@ const user = (mes) => ({ mes, is_user: true });
 /** An AI message with a saved tracker update. */
 function tracked(text, update) {
     const message = ai(text);
-    message.extra = { vohad_world: makeStored(message, update) };
+    message.extra = { momentum_world: makeStored(message, update) };
     return message;
 }
 
@@ -157,7 +157,7 @@ test('a carried snapshot keeps tiers, not the evidence behind them', () => {
 });
 
 test('the engine logs party members ever and random-encounter foes', () => {
-    const tag = (name, data) => `<!-- VOHD_${name} ${JSON.stringify(data)} -->`;
+    const tag = (name, data) => `<!-- RPG_${name} ${JSON.stringify(data)} -->`;
     const always = resolveEncounterRules({ mode: 'custom', chance: 100, anywhere: true, cooldown: 0 });
     const chat = [
         ai(`Ari joins. ${tag('JOIN', { name: 'Ari', hp: 20 })}`),

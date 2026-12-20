@@ -1,4 +1,4 @@
-// VOHAD world trackers: scene, A-Life, NPCs, locations and news.
+// Momentum world trackers: scene, A-Life, NPCs, locations and news.
 // Pure module (no SillyTavern imports) so it can be tested in Node.
 // Updates come from a separate AI call (saved on the message they describe)
 // or from sheets the story AI still writes in its replies.
@@ -530,7 +530,7 @@ export function parseSheets(text) {
 
 /** The saved tracker update of a message, if it still matches the message's text. */
 export function storedUpdate(message) {
-    const saved = message?.extra?.vohad_world;
+    const saved = message?.extra?.momentum_world;
     if (!saved || saved.hash !== hashString(message.mes ?? '')) return null;
     return saved.update ?? null;
 }
@@ -565,7 +565,7 @@ export function replayWorld(chat, { upTo = Infinity, readSheets = true, skipStor
     return replayMessages(chat, last, {
         cache,
         settings: { readSheets, start, tiers },
-        metadata: (message, index) => index === skipStoredAt ? undefined : JSON.stringify(message?.extra?.vohad_world),
+        metadata: (message, index) => index === skipStoredAt ? undefined : JSON.stringify(message?.extra?.momentum_world),
         create() {
             const world = createWorld();
             // A carried snapshot is older than every message.

@@ -58,7 +58,7 @@ test('forgives sloppy sheets: dashes, missing lines, wrapped values, renamed fie
     assert.equal(update.scene.zone, 'Safe');
     assert.deepEqual(update.alife.online, ['Bram — bakery — kneading', 'Pip — bakery — sweeping']);
     assert.deepEqual(update.alife.factions, []);
-    assert.equal(parseSheets('<!-- VOHD_GOLD {"amount":5} -->'), null);
+    assert.equal(parseSheets('<!-- RPG_GOLD {"amount":5} -->'), null);
 });
 
 test('reads tracker JSON with code fences, thinking and trailing commas', () => {
@@ -85,7 +85,7 @@ test('updates merge: scene fields replace, NPCs merge by name or nickname, news 
 
 test('replay uses saved updates only while the message text matches, and counts replies since', () => {
     const reply = ai('We reach the inn.');
-    reply.extra = { vohad_world: makeStored(reply, parseTrackerReply('{"scene":{"location":"Inn"}}')) };
+    reply.extra = { momentum_world: makeStored(reply, parseTrackerReply('{"scene":{"location":"Inn"}}')) };
     const chat = [ai('Hello.'), user('go'), reply, user('sleep'), ai('Morning comes.'), user('x'), ai('More.')];
     let result = replayWorld(chat);
     assert.equal(result.world.scene.location, 'Inn');
@@ -119,7 +119,7 @@ test('prompts: the tracker request lists what is known, the world block is short
     assert.match(request.content, /GM: Ada pours tea\./);
 
     const block = buildWorldPrompt(world);
-    assert.match(block, /^#### Tracker: \[VOHAD WORLD\]\nfollow these facts\. leave sheets to the tracker\./);
+    assert.match(block, /^#### Tracker: \[Momentum WORLD\]\nfollow these facts\. leave sheets to the tracker\./);
     assert.match(block, /Scene: Vale › Inn \| Day 2 \| Night \| Zone: Safe/);
     assert.match(block, /\*\*NPCs present\*\* :\n\*  Ada: anxious host/);
     assert.match(block, /Other known NPCs: Bram/);
@@ -219,7 +219,7 @@ test('during a battle the world block is short: scene, NPCs present and the plac
     })));
     const full = buildWorldPrompt(world);
     const battle = buildWorldPrompt(world, { battle: true });
-    assert.match(battle, /^#### Tracker: \[VOHAD WORLD\] \(battle\)\nfollow these facts\. leave sheets to the tracker\./);
+    assert.match(battle, /^#### Tracker: \[Momentum WORLD\] \(battle\)\nfollow these facts\. leave sheets to the tracker\./);
     assert.match(battle, /Scene: Vale › Mossy Market \| Morning \| Drizzle$/m);
     assert.match(battle, /\*\*NPCs present\*\* :\n\*  Jimble Pebblesworth: rule-obsessed/);
     assert.match(battle, /This place: stalls; busy/);
@@ -233,7 +233,7 @@ test('hidden replies keep their tracker updates; non-Latin names merge and are f
     const { replayWorld, makeStored, createWorld, applyUpdate, normalizeUpdate } = await import('../modules/trackers/core.js');
     const { isMentioned } = await import('../modules/trackers/prompt.js');
     const reply = { mes: 'Story.', is_user: false, extra: {} };
-    reply.extra.vohad_world = makeStored(reply, { npcs: [{ name: 'Ari', psychology: 'calm' }] });
+    reply.extra.momentum_world = makeStored(reply, { npcs: [{ name: 'Ari', psychology: 'calm' }] });
     const hidden = { ...reply, is_system: true };
     assert.equal(replayWorld([hidden]).world.npcs.length, 1);
 
@@ -254,7 +254,7 @@ test('the HUD keeps a V5 menu, while only played events reach tracker updates an
         '3. Duck.',
         '4. Sing.',
         '5. Eat the bell.',
-        '<!-- VOHD_GOLD {"amount":5} -->',
+        '<!-- RPG_GOLD {"amount":5} -->',
     ].join('\r\n');
     const chat = [ai(menu), { is_system: true, extra: { type: 'notice' } }, user('2'), ai('Ari nods.')];
     assert.equal(findChoices(menu).length, 5);
@@ -262,7 +262,7 @@ test('the HUD keeps a V5 menu, while only played events reach tracker updates an
     assert.deepEqual(recent.map(m => m.text), ['A bell rings.', '2 → Ask Ari for help.', 'Ari nods.']);
     const [, request] = buildTrackerRequest(createWorld(), recent);
     assert.match(request.content, /PC: 2 → Ask Ari for help\./);
-    assert.doesNotMatch(request.content, /Moss|Mill|Duck|Eat the bell|What will you do|VOHD_GOLD|Hidden/);
+    assert.doesNotMatch(request.content, /Moss|Mill|Duck|Eat the bell|What will you do|RPG_GOLD|Hidden/);
     const world = createWorld();
     applyUpdate(world, { npcs: [{ name: 'Ari', traits: 'singer' }, { name: 'Moss', traits: 'baker' }], locations: [{ name: 'Mill', atmosphere: 'dusty' }] });
     const block = buildWorldPrompt(world, { mentions: recent.map(m => m.text).join('\n') });

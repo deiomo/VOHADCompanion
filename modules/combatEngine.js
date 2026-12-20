@@ -8,18 +8,19 @@ import { gateMessages, rulePhases } from './engine/ruleGate.js';
 import { findChoices } from './engine/choices.js';
 import { isSystemMessage } from './engine/text.js';
 import { undoRange } from './engine/undo.js';
-import { ENCOUNTER_DEFAULTS, NSFW_DEFAULTS, chatChoices, chatEncounterSettings, encounterLine, resolveEncounterRules } from './engine/encounters.js';
+import { ENCOUNTER_DEFAULTS, chatChoices, chatEncounterSettings, encounterLine, resolveEncounterRules } from './engine/encounters.js';
 import { handleHudKey, renderHud, renderMessageResults, removeHud } from './engineHud.js';
 import { canFloat, defaultRect } from './hudWindow.js';
 
-const PROMPT_KEY = 'vohad_engine_state';
+const PROMPT_KEY = 'momentum_engine_state';
 const tagCache = new WeakMap();
 const replayCache = {};
 
 export const ENGINE_DEFAULTS = {
-    enabled: false,
+    enabled: true,
     baseMaxHp: 20,
-    // Blank: the AI names the setting's currency (VOHD_SETUP), or it reads as "money".
+    tagPrefix: 'RPG_',
+    // Blank: the AI names the setting's currency (RPG_SETUP), or it reads as "money".
     currency: '',
     sendOnClick: true,
     showResults: true,
@@ -35,7 +36,6 @@ export const ENGINE_DEFAULTS = {
     // While the AI writes, shrink the HUD to its top row: 'phone', 'always' or 'never'.
     shrinkWhileWriting: 'phone',
     encounters: { ...ENCOUNTER_DEFAULTS },
-    nsfw: { ...NSFW_DEFAULTS, off: [] },
     // 'docked' above the chat box, or 'floating' as a window (desktop only).
     hudLayout: 'docked',
     hudWindow: { x: null, y: null, w: null, h: null },
@@ -69,20 +69,20 @@ function hasChat() {
 }
 
 /**
- * The encounter and NSFW settings the open chat uses: the extension's, with this chat's own
- * choices (chat metadata `vohad`) on top. Also used by Check my setup.
+ * The encounter settings the open chat uses: the extension's, with this chat's own
+ * choices (chat metadata `momentum`) on top. Also used by Check my setup.
  */
 export function chatBattleSettings() {
     const settings = engineSettings();
-    return chatEncounterSettings(settings.encounters, settings.nsfw, hasChat() ? getContext().chatMetadata?.vohad : null);
+    return chatEncounterSettings(settings.encounters, hasChat() ? getContext().chatMetadata?.momentum : null);
 }
 
 /** What the HUD's "This chat" panel and the wand-menu popup show. */
 function chatPanelInfo() {
     const settings = engineSettings();
     return {
-        choices: chatChoices(getContext().chatMetadata?.vohad),
-        defaults: { encounters: settings.encounters?.mode ?? ENCOUNTER_DEFAULTS.mode, nsfw: Boolean(settings.nsfw?.enabled) },
+        choices: chatChoices(getContext().chatMetadata?.momentum),
+        defaults: { encounters: settings.encounters?.mode ?? ENCOUNTER_DEFAULTS.mode },
         overridden: chatBattleSettings().overridden,
         onChoice: setChatChoice,
     };
@@ -92,17 +92,17 @@ function chatPanelInfo() {
 export function setChatChoice(key, value) {
     const context = getContext();
     if (!hasChat()) {
-        toastr.info('Open a chat first.', 'VOHAD');
+        toastr.info('Open a chat first.', 'Momentum');
         return;
     }
     const meta = context.chatMetadata;
-    const next = chatChoices({ ...chatChoices(meta.vohad), [key]: value });
-    if (next.encounters === 'default' && next.nsfw === 'default') delete meta.vohad;
-    else meta.vohad = next;
+    const next = chatChoices({ ...chatChoices(meta.momentum), [key]: value });
+    if (next.encounters === 'default') delete meta.momentum;
+    else meta.momentum = next;
     if (typeof context.saveMetadataDebounced === 'function') context.saveMetadataDebounced();
     else context.saveMetadata?.();
     refreshEngine();
-    document.querySelectorAll('.vohad-chat-popup').forEach((popup) => syncChatPopup(popup));
+    document.querySelectorAll('.momentum-chat-popup').forEach((popup) => syncChatPopup(popup));
 }
 
 function syncChatPopup(popup) {
@@ -110,22 +110,20 @@ function syncChatPopup(popup) {
     for (const select of popup.querySelectorAll('select[data-key]')) select.value = info.choices[select.dataset.key];
     const encDefault = popup.querySelector('option[data-default="encounters"]');
     if (encDefault) encDefault.textContent = `Use the settings (${info.defaults.encounters})`;
-    const nsfwDefault = popup.querySelector('option[data-default="nsfw"]');
-    if (nsfwDefault) nsfwDefault.textContent = `Use the settings (${info.defaults.nsfw ? 'on' : 'off'})`;
 }
 
 /** The wand menu's "This chat's battles": the same choices as the HUD, for chats without a HUD yet. */
 export async function openChatBattles() {
     const context = getContext();
     if (!hasChat()) {
-        toastr.info('Open a chat first.', 'VOHAD');
+        toastr.info('Open a chat first.', 'Momentum');
         return;
     }
     const box = document.createElement('div');
-    box.className = 'vohad-chat-popup';
+    box.className = 'momentum-chat-popup';
     const field = (label, key, options) => {
         const row = document.createElement('label');
-        row.className = 'vohad-chat-popup-row';
+        row.className = 'momentum-chat-popup-row';
         const text = document.createElement('span');
         text.textContent = label;
         const select = document.createElement('select');
@@ -144,7 +142,6 @@ export async function openChatBattles() {
     title.textContent = 'This chat\'s battles';
     box.append(title);
     field('Random encounters', 'encounters', [['default', ''], ['off', 'Off'], ['normal', 'Normal'], ['anywhere', 'Fight anywhere'], ['chaos', 'Chaos']]);
-    field('NSFW battles (18+)', 'nsfw', [['default', ''], ['on', 'On'], ['off', 'Off']]);
     const hint = document.createElement('small');
     hint.textContent = 'Saved with this chat only; other chats keep using the extension settings. Encounters already rolled stay as they were. Also on the battle HUD (the ⚙ button).';
     box.append(hint);
@@ -162,8 +159,8 @@ export function computeEngine(upTo) {
         baseMaxHp: Number(settings.baseMaxHp) || ENGINE_DEFAULTS.baseMaxHp,
         currency: settings.currency || ENGINE_DEFAULTS.currency,
         noGameOver: Boolean(settings.noGameOver),
-        encounters: resolveEncounterRules(battles.encounters, battles.nsfw),
-        carry: context.chatMetadata?.vohad_carry?.engine ?? null,
+        encounters: resolveEncounterRules(battles.encounters),
+        carry: context.chatMetadata?.momentum_carry?.engine ?? null,
         upTo,
         tagCache,
         cache: replayCache,
@@ -182,7 +179,7 @@ export function engineDebug() {
         gameOver: Boolean(state.gameOver),
         carried: Boolean(state.carried),
         phases: trimming ? [...rulePhases(state)] : [],
-        prompt: buildStatePrompt(state, { encounter: { zone: safeZone(chat.length - 1) } }),
+        prompt: buildStatePrompt(state, { tagPrefix:engineSettings().tagPrefix, encounter: { zone: safeZone(chat.length - 1) } }),
         events,
     };
 }
@@ -207,7 +204,7 @@ export function engineSnapshot() {
     if (!isOn()) return { snapshot: null, reason: '' };
     const { state } = computeEngine();
     if (state.combat) return { snapshot: null, reason: 'Finish or end this battle first, then continue in a new chat.' };
-    if (state.gameOver) return { snapshot: null, reason: 'The party has fallen. Load an earlier message (or /vohad revive) before continuing in a new chat.' };
+    if (state.gameOver) return { snapshot: null, reason: 'The party has fallen. Load an earlier message (or /momentum revive) before continuing in a new chat.' };
     return { snapshot: state.usesEngine ? snapshotState(state) : null, reason: '' };
 }
 
@@ -236,7 +233,7 @@ export async function engineInterceptor(_chat, _contextSize, _abort, type) {
     const encounter = type === 'impersonate' || type === 'quiet' || !state.encounter?.pending ? null : { zone: safeZone(upTo) };
     markEncounterTold(state, answering, encounter);
     const playerMessage = answering?.is_user ? answering.mes : '';
-    setPrompt(buildStatePrompt(state, { playerMessage, encounter }));
+    setPrompt(buildStatePrompt(state, { tagPrefix:engineSettings().tagPrefix, playerMessage, encounter }));
     phasesNow = rulePhases(state, playerMessage);
 }
 
@@ -249,9 +246,9 @@ export function gateRulePrompts(eventData) {
     try {
         const trim = isOn() && engineSettings().trimRules !== false && phasesNow;
         const removed = gateMessages(eventData?.chat, trim ? phasesNow : null);
-        if (trim && removed && !eventData?.dryRun) console.debug(`[VOHAD Companion] Rules for ${[...phasesNow].join(', ')}: skipped ${removed} characters of preset rules and markers.`);
+        if (trim && removed && !eventData?.dryRun) console.debug(`[Momentum Companion] Rules for ${[...phasesNow].join(', ')}: skipped ${removed} characters of preset rules and markers.`);
     } catch (error) {
-        console.warn('[VOHAD Companion] Could not trim the preset rules, sending all of them.', error);
+        console.warn('[Momentum Companion] Could not trim the preset rules, sending all of them.', error);
     }
 }
 
@@ -263,12 +260,12 @@ let saveTimer = null;
  */
 function saveRoll(state, message, index) {
     const roll = state.encounter?.lastRoll;
-    if (!roll || roll.stored || roll.at !== index || !message?.is_user || message.extra?.vohad_encounter) return;
+    if (!roll || roll.stored || roll.at !== index || !message?.is_user || message.extra?.momentum_encounter) return;
     message.extra ??= {};
     // tracked: this chat also notes whether the AI was told (see markEncounterTold).
-    message.extra.vohad_encounter = { ...roll.result, tracked: true };
+    message.extra.momentum_encounter = { ...roll.result, tracked: true };
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[VOHAD Companion] Could not save the encounter roll.', error)), 500);
+    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[Momentum Companion] Could not save the encounter roll.', error)), 500);
 }
 
 /**
@@ -280,13 +277,13 @@ function markEncounterTold(state, message, encounter) {
     const pending = state.encounter?.pending;
     if (!encounter || !message || !pending || state.combat) return;
     const told = Boolean(encounterLine(pending, encounter.zone));
-    const before = message.extra?.vohad_enc_told;
+    const before = message.extra?.momentum_enc_told;
     if (told ? before === pending.at : before === undefined) return;
     message.extra ??= {};
-    if (told) message.extra.vohad_enc_told = pending.at;
-    else delete message.extra.vohad_enc_told;
+    if (told) message.extra.momentum_enc_told = pending.at;
+    else delete message.extra.momentum_enc_told;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[VOHAD Companion] Could not save the encounter note.', error)), 500);
+    saveTimer = setTimeout(() => getContext().saveChat?.().catch?.((error) => console.warn('[Momentum Companion] Could not save the encounter note.', error)), 500);
 }
 
 /** Safe/Dangerous from World Trackers, when they run; null when unknown. */
@@ -294,7 +291,7 @@ function safeZone(upTo) {
     try {
         return getZone(upTo) ?? null;
     } catch (error) {
-        console.warn('[VOHAD Companion] Could not read the zone.', error);
+        console.warn('[Momentum Companion] Could not read the zone.', error);
         return null;
     }
 }
@@ -374,12 +371,12 @@ export function refreshEngine() {
         if (latest) {
             latest = null;
             removeHud();
-            renderMessageResults(new Map(), { enabled: false });
+            renderMessageResults(new Map(), { enabled: true });
         }
         return null;
     }
     latest = computeEngine();
-    setPrompt(buildStatePrompt(latest.state));
+    setPrompt(buildStatePrompt(latest.state,{tagPrefix:engineSettings().tagPrefix}));
     phasesNow = rulePhases(latest.state);
     clearTimeout(renderTimer);
     renderTimer = setTimeout(draw, 30);
@@ -392,7 +389,7 @@ async function addFix(fix) {
     const message = context.chat?.[context.chat.length - 1];
     if (!message) throw new Error('Start a chat first.');
     message.extra ??= {};
-    message.extra.vohad_fixes = [...(message.extra.vohad_fixes ?? []), fix];
+    message.extra.momentum_fixes = [...(message.extra.momentum_fixes ?? []), fix];
     await context.saveChat();
     refreshEngine();
 }
@@ -409,7 +406,7 @@ export function resetHudWindow() {
     const rect = defaultRect();
     engineSettings().hudWindow = { x: null, y: null, w: null, h: null };
     saveSettingsDebounced();
-    const hud = document.querySelector('#vohad-hud.is-floating');
+    const hud = document.querySelector('#momentum-hud.is-floating');
     if (hud) {
         hud.classList.remove('is-floating');
         if (isOn() && latest) draw();
@@ -417,11 +414,11 @@ export function resetHudWindow() {
     return rect;
 }
 
-/** body.vohad-writing shrinks the HUD while a reply is written (style.css picks phones or all). */
+/** body.momentum-writing shrinks the HUD while a reply is written (style.css picks phones or all). */
 function applyWritingClass() {
     const mode = SHRINK_MODES.includes(engineSettings().shrinkWhileWriting) ? engineSettings().shrinkWhileWriting : 'phone';
-    document.body.classList.toggle('vohad-writing', writing && isOn() && mode !== 'never');
-    document.body.classList.toggle('vohad-shrink-always', mode === 'always');
+    document.body.classList.toggle('momentum-writing', writing && isOn() && mode !== 'never');
+    document.body.classList.toggle('momentum-shrink-always', mode === 'always');
 }
 
 function setWriting(next) {
@@ -441,14 +438,14 @@ async function undoLastTurn() {
     const context = getContext();
     const chat = context.chat ?? [];
     if (isGenerating()) {
-        toastr.info('Wait for the reply to finish, or stop it, first.', 'VOHAD');
+        toastr.info('Wait for the reply to finish, or stop it, first.', 'Momentum');
         return;
     }
     const chatId = context.getCurrentChatId?.();
     const length = chat.length;
     const ids = undoRange(chat);
     if (!ids.length) {
-        toastr.info('There is no turn of yours to undo.', 'VOHAD');
+        toastr.info('There is no turn of yours to undo.', 'Momentum');
         return;
     }
     const command = chat[ids[ids.length - 1]]?.mes ?? '';
@@ -491,16 +488,15 @@ export async function resetEngineBattle() {
 }
 
 const USAGE = [
-    '/vohad state: show what the AI is told',
-    '/vohad hp <name> <n>, /vohad maxhp <name> <n>: set HP (party member or enemy)',
-    '/vohad mercy <enemy> <n>: set MERCY %',
-    '/vohad gold <n>, /vohad kills <n>',
-    '/vohad give <item> [x<qty>] [heal <n>] [cure], /vohad take <item> [x<qty>]',
-    '/vohad join <name> [maxhp], /vohad leave <name>',
-    '/vohad end: stop the current battle, /vohad revive: undo a game over',
-    '/vohad check: check the preset and settings for setup problems',
-    '/vohad continue: start a new chat with the party, items and trackers carried over',
-    '/vohad debug: copy a report to paste into a bug report',
+    '/momentum state: show what the AI is told',
+    '/momentum hp <name> <n>, /momentum maxhp <name> <n>: set HP (party member or enemy)',
+    '/momentum gold <n>',
+    '/momentum give <item> [x<qty>] [heal <n>] [cure], /momentum take <item> [x<qty>]',
+    '/momentum join <name> [maxhp], /momentum leave <name>',
+    '/momentum end: stop the current battle, /momentum revive: undo a game over',
+    '/momentum check: check the preset and settings for setup problems',
+    '/momentum continue: start a new chat with the party, items and trackers carried over',
+    '/momentum debug: copy a report to paste into a bug report',
 ].join('\n');
 
 function splitNameNumber(words) {
@@ -508,17 +504,17 @@ function splitNameNumber(words) {
     return Number.isFinite(value) ? { name: words.slice(0, -1).join(' '), value } : { name: words.join(' '), value: null };
 }
 
-/** Parses "/vohad ..." into a fix. Exported for tests. */
+/** Parses "/momentum ..." into a fix. Exported for tests. */
 export function parseFixCommand(input) {
     const words = String(input ?? '').trim().split(/\s+/).filter(Boolean);
     const op = (words.shift() ?? '').toLowerCase();
     switch (op) {
-        case 'hp': case 'maxhp': case 'mercy': {
+        case 'hp': case 'maxhp': {
             const { name, value } = splitNameNumber(words);
             if (value === null) return null;
             return { op, target: name || 'PC', value };
         }
-        case 'gold': case 'kills': {
+        case 'gold': {
             const value = Number(words[0]);
             return Number.isFinite(value) ? { op, value } : null;
         }
@@ -553,12 +549,12 @@ function registerCommand() {
     const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = getContext();
     if (!SlashCommandParser?.addCommandObject) return;
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
-        name: 'vohad',
+        name: 'momentum',
         returns: 'the engine state text for "state", otherwise nothing',
         unnamedArgumentList: [
             SlashCommandArgument.fromProps({ description: 'what to do, e.g. "hp Rowan 20"', typeList: [ARGUMENT_TYPE.STRING], isRequired: true }),
         ],
-        helpString: `<div>VOHAD Companion combat engine: check or correct the game state. Fixes are saved on the latest message.</div><pre>${USAGE}</pre>`,
+        helpString: `<div>Momentum Companion combat engine: check or correct the game state. Fixes are saved on the latest message.</div><pre>${USAGE}</pre>`,
         callback: async (_args, value) => {
             const text = String(value ?? '').trim();
             if (text.toLowerCase() === 'check' && checkSetup) return await checkSetup();
@@ -568,25 +564,25 @@ function registerCommand() {
                 return '';
             }
             if (!isOn()) {
-                toastr.warning('Turn on the combat engine in Extensions → VOHAD Companion first.');
+                toastr.warning('Turn on the combat engine in Extensions → Momentum Companion first.');
                 return '';
             }
             if (!text || text.toLowerCase() === 'state') {
                 const chat = getContext().chat ?? [];
-                const prompt = buildStatePrompt(computeEngine().state, { encounter: { zone: safeZone(chat.length - 1) } });
-                await getContext().callGenericPopup(`<pre class="vohad-state-popup">${escapeHtml(prompt)}</pre>`, 1);
+                const prompt = buildStatePrompt(computeEngine().state, { tagPrefix:engineSettings().tagPrefix, encounter: { zone: safeZone(chat.length - 1) } });
+                await getContext().callGenericPopup(`<pre class="momentum-state-popup">${escapeHtml(prompt)}</pre>`, 1);
                 return prompt;
             }
             const fix = parseFixCommand(text);
             if (!fix) {
-                toastr.error(USAGE.replace(/\n/g, '<br>'), 'VOHAD: unknown command', { escapeHtml: false });
+                toastr.error(USAGE.replace(/\n/g, '<br>'), 'Momentum: unknown command', { escapeHtml: false });
                 return '';
             }
             if (fix.op === 'hp' || fix.op === 'maxhp') {
                 const { state } = computeEngine();
                 const known = findMember(state, fix.target) || state.combat?.enemies.some((e) => e.name.toLowerCase().includes(fix.target.toLowerCase()));
                 if (!known) {
-                    toastr.error(`No party member or enemy called "${fix.target}".`, 'VOHAD');
+                    toastr.error(`No party member or enemy called "${fix.target}".`, 'Momentum');
                     return '';
                 }
             }
@@ -606,7 +602,7 @@ export function initEngine(getSettings, { onCheck, zone, continueChat, debug } =
     onContinue = continueChat ?? null;
     onDebug = debug ?? null;
     if (zone) getZone = zone;
-    globalThis.vohadEngineInterceptor = engineInterceptor;
+    globalThis.momentumEngineInterceptor = engineInterceptor;
     bindWritingEvents();
     // Crossing into or out of the phone layout docks or floats the HUD again.
     window.matchMedia?.('(min-width: 701px) and (min-height: 561px)').addEventListener?.('change', () => {
@@ -620,7 +616,7 @@ export function initEngine(getSettings, { onCheck, zone, continueChat, debug } =
     try {
         registerCommand();
     } catch (error) {
-        console.error('[VOHAD Companion] Could not register /vohad.', error);
+        console.error('[Momentum Companion] Could not register /momentum.', error);
     }
 }
 

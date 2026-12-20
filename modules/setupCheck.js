@@ -15,13 +15,12 @@ const GLOBAL_ORDER_ID = '100001';
 // The fix changes the control and fires its change event, so the panel's own code saves it
 // and updates whatever depends on it, exactly as if you had clicked it.
 const SETTING_INPUTS = {
-    enabled: '#vohad_enabled',
-    'engine.enabled': '#vohad_engine_enabled',
-    'engine.noGameOver': '#vohad_engine_nogameover',
-    'engine.nsfw.enabled': '#vohad_nsfw_enabled',
-    'engine.encounters.mode': '#vohad_enc_mode',
-    'world.enabled': '#vohad_world_enabled',
-    'modelSwitcher.enabled': '#vohad_ms_enabled',
+    enabled: '#momentum_enabled',
+    'engine.enabled': '#momentum_engine_enabled',
+    'engine.noGameOver': '#momentum_engine_nogameover',
+    'engine.encounters.mode': '#momentum_enc_mode',
+    'world.enabled': '#momentum_world_enabled',
+    'modelSwitcher.enabled': '#momentum_ms_enabled',
 };
 
 function globalOrder(oai) {
@@ -53,14 +52,14 @@ function setPrompts(wanted) {
     if (manager) {
         manager.render?.();
         // Not awaited, like the Prompt Manager's own toggles: it saves in the background.
-        Promise.resolve(manager.saveServiceSettings?.()).catch((error) => console.warn('[VOHAD Companion] Could not save the prompt change.', error));
+        Promise.resolve(manager.saveServiceSettings?.()).catch((error) => console.warn('[Momentum Companion] Could not save the prompt change.', error));
     } else {
         saveSettingsDebounced();
     }
 }
 
 function setSetting(getSettings, path, value) {
-    const input = document.querySelector(SETTING_INPUTS[path] ?? '#vohad-none');
+    const input = document.querySelector(SETTING_INPUTS[path] ?? '#momentum-none');
     if (input) {
         if (input.type === 'checkbox') input.checked = Boolean(value);
         else input.value = String(value);
@@ -96,7 +95,7 @@ export function runCheck(getSettings) {
         presetName: oai?.preset_settings_openai ?? '',
         prompts: currentPresetPrompts(oai),
         profiles: getConnectionProfiles(),
-        chat: context.getCurrentChatId?.() ? context.chatMetadata?.vohad ?? null : null,
+        chat: context.getCurrentChatId?.() ? context.chatMetadata?.momentum ?? null : null,
     });
 }
 
@@ -104,14 +103,14 @@ const ICON = { ok: '✔', warn: '⚠', info: 'ℹ' };
 
 /**
  * Runs the check on the live setup and shows it in a popup with "Fix it" buttons.
- * Returns the plain-text list (for /vohad check).
+ * Returns the plain-text list (for /momentum check).
  * @param {() => object} getSettings the extension settings (read again after every fix)
  */
 export async function showSetupCheck(getSettings) {
     const read = typeof getSettings === 'function' ? getSettings : () => getSettings;
     const context = getContext();
     const box = document.createElement('div');
-    box.className = 'vohad-check';
+    box.className = 'momentum-check';
     let promptsChanged = false;
     let busy = false;
     let results = [];
@@ -124,8 +123,8 @@ export async function showSetupCheck(getSettings) {
                 if (await applyFix(read, fix)) promptsChanged = true;
             }
         } catch (error) {
-            console.error('[VOHAD Companion] A setup fix failed.', error);
-            toastr.error(String(error?.message ?? error), 'VOHAD: could not fix that');
+            console.error('[Momentum Companion] A setup fix failed.', error);
+            toastr.error(String(error?.message ?? error), 'Momentum: could not fix that');
         } finally {
             busy = false;
             draw();
@@ -137,21 +136,21 @@ export async function showSetupCheck(getSettings) {
         const problems = results.filter((r) => r.level === 'warn');
         const oneFix = problems.filter((r) => r.fixes?.length === 1);
         box.innerHTML = `
-            <h3>VOHAD setup check</h3>
-            <div class="vohad-check-sum">
+            <h3>Momentum setup check</h3>
+            <div class="momentum-check-sum">
                 <span>${problems.length ? `${problems.length} thing${problems.length > 1 ? 's' : ''} to fix` : 'All good.'}</span>
-                ${oneFix.length > 1 ? `<button type="button" class="menu_button vohad-check-all">Fix all (${oneFix.length})</button>` : ''}
+                ${oneFix.length > 1 ? `<button type="button" class="menu_button momentum-check-all">Fix all (${oneFix.length})</button>` : ''}
             </div>
-            <ul>${results.map((r, i) => `<li class="vohad-check-${r.level}">
+            <ul>${results.map((r, i) => `<li class="momentum-check-${r.level}">
                 <span aria-hidden="true">${ICON[r.level]}</span>
-                <span class="vohad-check-text">${escapeHtml(r.text)}${r.fixes?.length ? `<span class="vohad-check-fixes">${r.fixes.map((fix, n) => `<button type="button" class="menu_button vohad-check-fix" data-item="${i}" data-fix="${n}">${escapeHtml(fix.label)}</button>`).join('')}</span>` : ''}</span>
+                <span class="momentum-check-text">${escapeHtml(r.text)}${r.fixes?.length ? `<span class="momentum-check-fixes">${r.fixes.map((fix, n) => `<button type="button" class="menu_button momentum-check-fix" data-item="${i}" data-fix="${n}">${escapeHtml(fix.label)}</button>`).join('')}</span>` : ''}</span>
             </li>`).join('')}</ul>
-            ${promptsChanged ? '<p class="vohad-check-note">Prompt changes are live now. To keep them in the preset file too, press "Update current preset" (the save icon) in the Chat Completion presets.</p>' : ''}`;
-        box.querySelectorAll('.vohad-check-fix').forEach((node) => node.addEventListener('click', () => {
+            ${promptsChanged ? '<p class="momentum-check-note">Prompt changes are live now. To keep them in the preset file too, press "Update current preset" (the save icon) in the Chat Completion presets.</p>' : ''}`;
+        box.querySelectorAll('.momentum-check-fix').forEach((node) => node.addEventListener('click', () => {
             const fix = results[Number(node.dataset.item)]?.fixes?.[Number(node.dataset.fix)];
             if (fix) fixAndRedraw([fix]);
         }));
-        box.querySelector('.vohad-check-all')?.addEventListener('click', () => fixAndRedraw(oneFix.map((r) => r.fixes[0])));
+        box.querySelector('.momentum-check-all')?.addEventListener('click', () => fixAndRedraw(oneFix.map((r) => r.fixes[0])));
     }
 
     draw();

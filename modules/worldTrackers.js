@@ -10,7 +10,7 @@ import { buildTrackerRequest, buildWorldPrompt } from './trackers/prompt.js';
 import { openCodex, openReply, removeWorldBar, renderWorldBar } from './worldUi.js';
 import { getConnectionProfiles } from './profileSwitcher.js';
 
-const PROMPT_KEY = 'vohad_world_state';
+const PROMPT_KEY = 'momentum_world_state';
 const MAX_WAIT_MS = 120000;
 
 export const WORLD_DEFAULTS = {
@@ -24,7 +24,7 @@ export const WORLD_DEFAULTS = {
     readSheets: true,
     waitForUpdate: true,
     showBar: true,
-    pixelStyle: true,
+    pixelStyle: false,
     barOpen: false,
 };
 
@@ -50,7 +50,7 @@ function isOn() {
 
 /** The player's NPC tier pins for this chat: {name key: 'major'|'minor'}. */
 function chatPins() {
-    const pins = getContext().chatMetadata?.vohad_npc_pins;
+    const pins = getContext().chatMetadata?.momentum_npc_pins;
     return pins && typeof pins === 'object' && !Array.isArray(pins) ? pins : {};
 }
 
@@ -59,7 +59,7 @@ function tierInput() {
     try {
         engine = npcInfo();
     } catch (error) {
-        console.warn('[VOHAD Companion] Could not read the party for NPC tiers.', error);
+        console.warn('[Momentum Companion] Could not read the party for NPC tiers.', error);
     }
     return { party: engine?.party ?? [], foes: engine?.foes ?? [], pins: chatPins() };
 }
@@ -72,8 +72,8 @@ function pinNpc(npc, tier) {
     const pins = { ...chatPins() };
     for (const label of [npc.name, npc.nickname]) if (label) delete pins[nameKey(label)];
     if (tier) pins[nameKey(npc.name)] = tier;
-    if (Object.keys(pins).length) meta.vohad_npc_pins = pins;
-    else delete meta.vohad_npc_pins;
+    if (Object.keys(pins).length) meta.momentum_npc_pins = pins;
+    else delete meta.momentum_npc_pins;
     context.saveMetadata?.();
     refreshWorld();
     return latest?.world ?? null;
@@ -86,7 +86,7 @@ function showCodex() {
 
 function compute(upTo, skipStoredAt) {
     return replayWorld(getContext().chat ?? [], {
-        start: getContext().chatMetadata?.vohad_carry?.world ?? null,
+        start: getContext().chatMetadata?.momentum_carry?.world ?? null,
         tiers: tierInput(),
         upTo,
         skipStoredAt,
@@ -131,7 +131,7 @@ function nextUpdateText(repliesSince) {
 
 function draw() {
     const settings = worldSettings();
-    document.body.classList.toggle('vohad-pixel-world', settings.pixelStyle !== false);
+    document.body.classList.toggle('momentum-pixel-world', settings.pixelStyle !== false);
     if (!isOn()) {
         removeWorldBar();
         return;
@@ -245,20 +245,20 @@ function runUpdate(index) {
             const reply = await requestTrackers(buildTrackerRequest(world, recent));
             lastReply = reply;
             const { update, truncated } = readReply(reply);
-            if (truncated) console.info('[VOHAD Companion] The tracker reply was cut off; kept what was complete.');
+            if (truncated) console.info('[Momentum Companion] The tracker reply was cut off; kept what was complete.');
             const now = getContext();
             if (now.getCurrentChatId?.() !== chatId || now.chat?.[index] !== message || message.mes !== textBefore) {
                 setStatus('idle');
                 return;
             }
             message.extra ??= {};
-            message.extra.vohad_world = makeStored(message, update);
+            message.extra.momentum_world = makeStored(message, update);
             const swipe = Array.isArray(message.swipe_info) ? message.swipe_info[message.swipe_id] : null;
             if (swipe && typeof swipe === 'object') swipe.extra = structuredClone(message.extra);
             await now.saveChat();
             setStatus('idle');
         } catch (error) {
-            console.error('[VOHAD Companion] Tracker update failed.', error, lastReply);
+            console.error('[Momentum Companion] Tracker update failed.', error, lastReply);
             const reason = error?.cause?.message ?? error?.message ?? 'Unknown error';
             setStatus('error', `Tracker update failed: ${reason}`);
         }
@@ -269,10 +269,10 @@ function runUpdate(index) {
     return pending;
 }
 
-/** Updates the trackers from the newest AI message (the ↻ button and /vohad-world update). */
+/** Updates the trackers from the newest AI message (the ↻ button and /momentum-world update). */
 export function updateWorldNow() {
     if (!isOn()) {
-        toastr.warning('Turn on World Trackers in Extensions → VOHAD Companion first.');
+        toastr.warning('Turn on World Trackers in Extensions → Momentum Companion first.');
         return null;
     }
     const chat = getContext().chat ?? [];
@@ -350,16 +350,16 @@ function registerCommand() {
     const { SlashCommandParser, SlashCommand, SlashCommandArgument, ARGUMENT_TYPE } = getContext();
     if (!SlashCommandParser?.addCommandObject) return;
     SlashCommandParser.addCommandObject(SlashCommand.fromProps({
-        name: 'vohad-world',
+        name: 'momentum-world',
         returns: 'the world block for "state", otherwise nothing',
         unnamedArgumentList: [
             SlashCommandArgument.fromProps({ description: 'update, codex or state', typeList: [ARGUMENT_TYPE.STRING], enumList: ['update', 'codex', 'state'] }),
         ],
-        helpString: '<div>VOHAD Companion world trackers: <code>update</code> runs a tracker update now, <code>codex</code> opens the NPC, location and news codex, <code>state</code> returns what the story AI is told.</div>',
+        helpString: '<div>Momentum Companion world trackers: <code>update</code> runs a tracker update now, <code>codex</code> opens the NPC, location and news codex, <code>state</code> returns what the story AI is told.</div>',
         callback: async (_args, value) => {
             const what = String(value ?? '').trim().toLowerCase() || 'update';
             if (!isOn()) {
-                toastr.warning('Turn on World Trackers in Extensions → VOHAD Companion first.');
+                toastr.warning('Turn on World Trackers in Extensions → Momentum Companion first.');
                 return '';
             }
             if (what === 'state') return getWorldStatePrompt();
@@ -387,6 +387,6 @@ export function initWorld(getSettings, { inCombat, npcInfo: readNpcInfo }) {
     try {
         registerCommand();
     } catch (error) {
-        console.error('[VOHAD Companion] Could not register /vohad-world.', error);
+        console.error('[Momentum Companion] Could not register /momentum-world.', error);
     }
 }

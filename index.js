@@ -3,37 +3,29 @@ import { extension_settings, getContext } from '../../../extensions.js';
 import { getConnectionProfiles, resolveConnectionProfile, updateProfileForState, switchProfile, resetProfileState } from './modules/profileSwitcher.js';
 import { updateAudioForState, applyVolumeFromSettings, stopAllAudio } from './modules/audioManager.js';
 import { bindAudioSource } from './modules/audioUpload.js';
-import { DEFAULT_VISUAL_THEME, VISUAL_THEMES, resolveVisualTheme, updateVisualFxForState, clearVisualFx } from './modules/visualFx.js';
 import { ENGINE_DEFAULTS, SHRINK_MODES, engineInterceptor, engineNpcInfo, gateRulePrompts, initEngine, openChatBattles, refreshEngine, redrawEngine, resetEngineBattle, resetHudWindow } from './modules/combatEngine.js';
 import { showSetupCheck } from './modules/setupCheck.js';
 import { continueInNewChat } from './modules/carryOver.js';
 import { showDebugInfo } from './modules/debugInfo.js';
-import { NSFW_THEMES, VANILLA_THEME, migrateNsfwOff } from './modules/engine/nsfwThemes.js';
 import { IDLE_STATE, parseCombatState } from './modules/combatState.js';
 import { WORLD_DEFAULTS, getWorldZone, initWorld, onWorldMessageReceived, refreshWorld, worldInterceptor } from './modules/worldTrackers.js';
 
-const EXTENSION_NAME = 'vohad-companion';
+const EXTENSION_NAME = 'momentum-companion';
 
 const DEFAULT_SETTINGS = {
     enabled: true,
     modelSwitcher: {
-        enabled: true,
+        enabled: false,
         storyProfile: 'Story',
         combatProfile: 'Combat',
-        keepStoryClasses: ['BOSS', 'CLIMAX BATTLE', 'BATTLE OF HOPES AND DREAMS'],
+        keepStoryClasses: ['BOSS', 'CLIMAX BATTLE'],
         showToast: false,
     },
     audio: {
         enabled: true,
         volume: 0.5,
         muted: false,
-        tracks: {
-            'NORMAL BATTLE': 'normal_battle.mp3',
-            'MINI-BOSS': 'mini_boss.mp3',
-            'BOSS': 'boss.mp3',
-            'CLIMAX BATTLE': 'climax_battle.mp3',
-            'BATTLE OF HOPES AND DREAMS': 'hopes_and_dreams.mp3',
-        },
+        tracks: {},
         cues: {
             encounter: '',
             victory: '',
@@ -41,15 +33,6 @@ const DEFAULT_SETTINGS = {
             truce: '',
             gameOver: '',
         },
-    },
-    visualFx: {
-        enabled: true,
-        theme: DEFAULT_VISUAL_THEME,
-        encounterFlash: true,
-        defenseShake: true,
-        ambientOverlays: true,
-        resultEffects: true,
-        blackSides: true,
     },
     engine: { ...ENGINE_DEFAULTS },
     world: { ...WORLD_DEFAULTS },
@@ -82,7 +65,7 @@ function refreshAudio(settings, prevState = currentState) {
     try {
         updateAudioForState(currentState, prevState, settings, () => saveSettingsDebounced());
     } catch (error) {
-        console.error('[VOHAD Companion] Could not update battle audio.', error);
+        console.error('[Momentum Companion] Could not update battle audio.', error);
     }
 }
 
@@ -90,7 +73,6 @@ async function applyState(nextState, prevState = currentState) {
     const settings = getSettings();
     currentState = nextState;
     refreshAudio(settings, prevState);
-    updateVisualFxForState(nextState, prevState, settings);
     await updateProfileForState(nextState, settings);
 }
 
@@ -112,19 +94,18 @@ async function restoreState() {
 }
 
 /** The manifest's generate_interceptor: the engine block, then the world block. */
-async function vohadInterceptor(...args) {
+async function momentumInterceptor(...args) {
     for (const step of [engineInterceptor, worldInterceptor]) {
         try {
             await step(...args);
         } catch (error) {
-            console.error('[VOHAD Companion] Prompt step failed.', error);
+            console.error('[Momentum Companion] Prompt step failed.', error);
         }
     }
 }
 
 async function handleChatChanged() {
     stopAllAudio();
-    clearVisualFx();
     await restoreState();
 }
 
@@ -132,7 +113,7 @@ async function stopBattle() {
     try {
         await resetEngineBattle();
     } catch (error) {
-        console.error('[VOHAD Companion] Could not reset the engine battle.', error);
+        console.error('[Momentum Companion] Could not reset the engine battle.', error);
     }
     const { chat } = getContext();
     for (const message of chat ?? []) {
@@ -141,7 +122,6 @@ async function stopBattle() {
 
     currentState = IDLE_STATE;
     stopAllAudio();
-    clearVisualFx();
     return switchProfile('story', getSettings());
 }
 
@@ -150,41 +130,41 @@ function addStopBattleButton() {
     if (!menu) return;
 
     const button = document.createElement('button');
-    button.id = 'vohad-stop-battle';
+    button.id = 'momentum-stop-battle';
     button.type = 'button';
     button.className = 'flex-container flexGap5';
     button.innerHTML = `
         <i class="fa-solid fa-circle-stop fa-fw" aria-hidden="true"></i>
-        <span>VOHAD: Stop / Reset Battle</span>
+        <span>Momentum: Stop / Reset Battle</span>
     `;
     button.addEventListener('click', stopBattle);
     menu.appendChild(button);
 
     const chat = document.createElement('button');
-    chat.id = 'vohad-chat-battles';
+    chat.id = 'momentum-chat-battles';
     chat.type = 'button';
     chat.className = 'flex-container flexGap5';
     chat.innerHTML = `
         <i class="fa-solid fa-sliders fa-fw" aria-hidden="true"></i>
-        <span>VOHAD: This Chat's Battles</span>
+        <span>Momentum: This Chat's Battles</span>
     `;
-    chat.addEventListener('click', () => openChatBattles().catch((error) => console.error('[VOHAD Companion]', error)));
+    chat.addEventListener('click', () => openChatBattles().catch((error) => console.error('[Momentum Companion]', error)));
     menu.appendChild(chat);
 
     const carry = document.createElement('button');
-    carry.id = 'vohad-continue-chat';
+    carry.id = 'momentum-continue-chat';
     carry.type = 'button';
     carry.className = 'flex-container flexGap5';
     carry.innerHTML = `
         <i class="fa-solid fa-forward fa-fw" aria-hidden="true"></i>
-        <span>VOHAD: Continue in a New Chat</span>
+        <span>Momentum: Continue in a New Chat</span>
     `;
-    carry.addEventListener('click', () => continueInNewChat().catch((error) => console.error('[VOHAD Companion]', error)));
+    carry.addEventListener('click', () => continueInNewChat().catch((error) => console.error('[Momentum Companion]', error)));
     menu.appendChild(carry);
 }
 
 function bindProfileDropdowns(settings) {
-    const dropdowns = document.querySelectorAll('.vohad-profile-select');
+    const dropdowns = document.querySelectorAll('.momentum-profile-select');
 
     const refresh = () => {
         const profiles = [...getConnectionProfiles()].sort((a, b) => a.name.localeCompare(b.name));
@@ -220,7 +200,7 @@ function bindProfileDropdowns(settings) {
 }
 
 function bindWorldProfileDropdown(settings) {
-    const dropdown = document.getElementById('vohad_world_profile');
+    const dropdown = document.getElementById('momentum_world_profile');
     if (!dropdown) return;
     const refresh = () => {
         const profiles = [...getConnectionProfiles()].sort((a, b) => a.name.localeCompare(b.name));
@@ -271,16 +251,16 @@ function bindSettingsUI() {
     };
 
     // Master toggle
-    bindCheckbox('#vohad_enabled', () => settings.enabled, (v) => { settings.enabled = v; }, evaluateState);
-    document.getElementById('vohad_check')?.addEventListener('click', () => showSetupCheck(getSettings));
-    document.getElementById('vohad_debug')?.addEventListener('click', () => showDebugInfo(getSettings).catch((error) => console.error('[VOHAD Companion]', error)));
+    bindCheckbox('#momentum_enabled', () => settings.enabled, (v) => { settings.enabled = v; }, evaluateState);
+    document.getElementById('momentum_check')?.addEventListener('click', () => showSetupCheck(getSettings));
+    document.getElementById('momentum_debug')?.addEventListener('click', () => showDebugInfo(getSettings).catch((error) => console.error('[Momentum Companion]', error)));
 
     // Model Switcher
-    bindCheckbox('#vohad_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
+    bindCheckbox('#momentum_ms_enabled', () => settings.modelSwitcher.enabled, (v) => { settings.modelSwitcher.enabled = v; }, evaluateState);
     bindProfileDropdowns(settings);
-    bindCheckbox('#vohad_ms_toast', () => settings.modelSwitcher.showToast, (v) => { settings.modelSwitcher.showToast = v; });
+    bindCheckbox('#momentum_ms_toast', () => settings.modelSwitcher.showToast, (v) => { settings.modelSwitcher.showToast = v; });
 
-    document.querySelectorAll('.vohad-keep-story-class').forEach((cb) => {
+    document.querySelectorAll('.momentum-keep-story-class').forEach((cb) => {
         const cls = cb.dataset.class;
         cb.checked = settings.modelSwitcher.keepStoryClasses.includes(cls);
         cb.addEventListener('change', () => {
@@ -294,10 +274,10 @@ function bindSettingsUI() {
     });
 
     // Audio
-    bindCheckbox('#vohad_audio_enabled', () => settings.audio.enabled, (v) => { settings.audio.enabled = v; }, evaluateState);
+    bindCheckbox('#momentum_audio_enabled', () => settings.audio.enabled, (v) => { settings.audio.enabled = v; }, evaluateState);
 
     applyVolumeFromSettings(settings);
-    const volume = document.getElementById('vohad_audio_volume');
+    const volume = document.getElementById('momentum_audio_volume');
     volume.addEventListener('input', () => {
         settings.audio.volume = Number(volume.value);
         if (settings.audio.volume > 0) settings.audio.muted = false;
@@ -305,7 +285,7 @@ function bindSettingsUI() {
         saveSettingsDebounced();
     });
 
-    document.querySelectorAll('.vohad-track-input, .vohad-cue-input').forEach((input) => {
+    document.querySelectorAll('.momentum-track-input, .momentum-cue-input').forEach((input) => {
         const battleClass = input.dataset.class;
         const group = battleClass ? 'tracks' : 'cues';
         const key = battleClass ?? input.dataset.cue;
@@ -323,35 +303,18 @@ function bindSettingsUI() {
         bindAudioSource(input, settings, DEFAULT_SETTINGS.audio.tracks[battleClass]);
     });
 
-    // Visual FX
-    bindCheckbox('#vohad_fx_enabled', () => settings.visualFx.enabled, (v) => { settings.visualFx.enabled = v; }, evaluateState);
-    const themeSelect = document.getElementById('vohad_fx_theme');
-    if (themeSelect) {
-        themeSelect.replaceChildren(...Object.entries(VISUAL_THEMES).map(([id, label]) => new Option(label, id)));
-        themeSelect.value = resolveVisualTheme(settings.visualFx.theme);
-        themeSelect.addEventListener('change', () => {
-            settings.visualFx.theme = resolveVisualTheme(themeSelect.value);
-            saveSettingsDebounced();
-            evaluateState();
-        });
-    }
-    bindCheckbox('#vohad_fx_flash', () => settings.visualFx.encounterFlash, (v) => { settings.visualFx.encounterFlash = v; });
-    bindCheckbox('#vohad_fx_shake', () => settings.visualFx.defenseShake, (v) => { settings.visualFx.defenseShake = v; });
-    bindCheckbox('#vohad_fx_ambient', () => settings.visualFx.ambientOverlays, (v) => { settings.visualFx.ambientOverlays = v; }, evaluateState);
-    bindCheckbox('#vohad_fx_result', () => settings.visualFx.resultEffects, (v) => { settings.visualFx.resultEffects = v; });
-    bindCheckbox('#vohad_fx_sides', () => settings.visualFx.blackSides, (v) => { settings.visualFx.blackSides = v; }, evaluateState);
 
     // Combat engine
-    bindCheckbox('#vohad_engine_enabled', () => settings.engine.enabled, (v) => { settings.engine.enabled = v; }, handleChatChanged);
-    bindCheckbox('#vohad_engine_send', () => settings.engine.sendOnClick, (v) => { settings.engine.sendOnClick = v; });
-    bindCheckbox('#vohad_engine_nogameover', () => settings.engine.noGameOver, (v) => { settings.engine.noGameOver = v; }, evaluateState);
-    bindCheckbox('#vohad_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
-    bindCheckbox('#vohad_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
-    bindCheckbox('#vohad_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
-    bindCheckbox('#vohad_engine_choices', () => settings.engine.storyChoices !== false, (v) => { settings.engine.storyChoices = v; }, redrawEngine);
-    bindCheckbox('#vohad_engine_trim_rules', () => settings.engine.trimRules !== false, (v) => { settings.engine.trimRules = v; }, () => {});
-    document.getElementById('vohad_engine_layout_reset')?.addEventListener('click', () => resetHudWindow());
-    const shrinkSelect = document.getElementById('vohad_engine_shrink');
+    bindCheckbox('#momentum_engine_enabled', () => settings.engine.enabled, (v) => { settings.engine.enabled = v; }, handleChatChanged);
+    bindCheckbox('#momentum_engine_send', () => settings.engine.sendOnClick, (v) => { settings.engine.sendOnClick = v; });
+    bindCheckbox('#momentum_engine_nogameover', () => settings.engine.noGameOver, (v) => { settings.engine.noGameOver = v; }, evaluateState);
+    bindCheckbox('#momentum_engine_results', () => settings.engine.showResults, (v) => { settings.engine.showResults = v; }, evaluateState);
+    bindCheckbox('#momentum_engine_battlebox', () => settings.engine.battleBox, (v) => { settings.engine.battleBox = v; }, evaluateState);
+    bindCheckbox('#momentum_engine_keyboard', () => settings.engine.keyboard, (v) => { settings.engine.keyboard = v; }, redrawEngine);
+    bindCheckbox('#momentum_engine_choices', () => settings.engine.storyChoices !== false, (v) => { settings.engine.storyChoices = v; }, redrawEngine);
+    bindCheckbox('#momentum_engine_trim_rules', () => settings.engine.trimRules !== false, (v) => { settings.engine.trimRules = v; }, () => {});
+    document.getElementById('momentum_engine_layout_reset')?.addEventListener('click', () => resetHudWindow());
+    const shrinkSelect = document.getElementById('momentum_engine_shrink');
     if (shrinkSelect) {
         shrinkSelect.value = SHRINK_MODES.includes(settings.engine.shrinkWhileWriting) ? settings.engine.shrinkWhileWriting : ENGINE_DEFAULTS.shrinkWhileWriting;
         shrinkSelect.addEventListener('change', () => {
@@ -360,14 +323,21 @@ function bindSettingsUI() {
             redrawEngine();
         });
     }
-    bindInput('#vohad_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
-    bindInput('#vohad_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim(); }, evaluateState);
-    bindInput('#vohad_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
+    bindInput('#momentum_engine_maxhp', () => settings.engine.baseMaxHp, (v) => { settings.engine.baseMaxHp = Math.max(1, Math.min(999, parseInt(v, 10) || ENGINE_DEFAULTS.baseMaxHp)); }, evaluateState);
+    bindInput('#momentum_engine_currency', () => settings.engine.currency, (v) => { settings.engine.currency = v.trim(); }, evaluateState);
+    const prefix=document.getElementById('momentum_tag_prefix');
+    prefix.value=settings.engine.tagPrefix;
+    prefix.addEventListener('change',()=>{
+        settings.engine.tagPrefix=prefix.value;
+        saveSettingsDebounced();
+        refreshEngine();
+    });
+    bindInput('#momentum_engine_depth', () => settings.engine.depth, (v) => { settings.engine.depth = Math.max(0, Math.min(4, parseInt(v, 10) || 0)); }, evaluateState);
 
     // Random encounters (stored under the engine's settings)
     const enc = () => settings.engine.encounters;
-    const modeSelect = document.getElementById('vohad_enc_mode');
-    const customBox = document.querySelector('.vohad-enc-custom');
+    const modeSelect = document.getElementById('momentum_enc_mode');
+    const customBox = document.querySelector('.momentum-enc-custom');
     const showCustom = () => customBox?.classList.toggle('displayNone', enc().mode !== 'custom');
     if (modeSelect) {
         modeSelect.value = enc().mode;
@@ -384,104 +354,28 @@ function bindSettingsUI() {
         const number = parseInt(value, 10);
         return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
     };
-    bindInput('#vohad_enc_chance', () => enc().chance, (v) => { enc().chance = intIn(v, 0, 100, ENGINE_DEFAULTS.encounters.chance); }, evaluateState);
-    bindCheckbox('#vohad_enc_anywhere', () => enc().anywhere, (v) => { enc().anywhere = v; }, evaluateState);
-    bindInput('#vohad_enc_cooldown', () => enc().cooldown, (v) => { enc().cooldown = intIn(v, 0, 50, ENGINE_DEFAULTS.encounters.cooldown); }, evaluateState);
-    bindCheckbox('#vohad_enc_gender', () => enc().pickGender, (v) => { enc().pickGender = v; }, evaluateState);
-    bindInput('#vohad_enc_themes', () => enc().themes, (v) => { enc().themes = v; }, evaluateState);
+    bindInput('#momentum_enc_chance', () => enc().chance, (v) => { enc().chance = intIn(v, 0, 100, ENGINE_DEFAULTS.encounters.chance); }, evaluateState);
+    bindCheckbox('#momentum_enc_anywhere', () => enc().anywhere, (v) => { enc().anywhere = v; }, evaluateState);
+    bindInput('#momentum_enc_cooldown', () => enc().cooldown, (v) => { enc().cooldown = intIn(v, 0, 50, ENGINE_DEFAULTS.encounters.cooldown); }, evaluateState);
+    bindCheckbox('#momentum_enc_gender', () => enc().pickGender, (v) => { enc().pickGender = v; }, evaluateState);
+    bindInput('#momentum_enc_themes', () => enc().themes, (v) => { enc().themes = v; }, evaluateState);
 
-    // NSFW battles (stored under the engine's settings)
-    const nsfw = () => settings.engine.nsfw;
-    const showNsfw = () => {
-        const on = Boolean(nsfw().enabled);
-        document.querySelector('.vohad-nsfw-body')?.classList.toggle('vohad-dim', !on);
-        document.querySelector('.vohad-enc-general')?.classList.toggle('displayNone', on);
-        document.querySelector('.vohad-enc-nsfw-note')?.classList.toggle('displayNone', !on);
-    };
-    bindCheckbox('#vohad_nsfw_enabled', () => nsfw().enabled, (v) => { nsfw().enabled = v; }, () => { showNsfw(); evaluateState(); });
-    const femaleEl = document.getElementById('vohad_nsfw_female');
-    const femaleLabel = document.getElementById('vohad_nsfw_female_val');
-    const showFemale = () => {
-        const female = Number(nsfw().female ?? 50);
-        if (femaleLabel) femaleLabel.textContent = `${female}% female · ${100 - female}% male`;
-    };
-    if (femaleEl) {
-        femaleEl.value = String(nsfw().female ?? 50);
-        femaleEl.addEventListener('input', () => {
-            nsfw().female = intIn(femaleEl.value, 0, 100, 50);
-            showFemale();
-            saveSettingsDebounced();
-            evaluateState();
-        });
-    }
-    showFemale();
-    // A theme unticked under an old name stays unticked under its new one.
-    if (Array.isArray(nsfw().off)) {
-        const migrated = migrateNsfwOff(nsfw().off);
-        if (migrated.join('\n') !== nsfw().off.join('\n')) {
-            nsfw().off = migrated;
-            saveSettingsDebounced();
-        }
-    }
-    const list = document.getElementById('vohad_nsfw_list');
-    const count = document.getElementById('vohad_nsfw_count');
-    const showCount = () => {
-        const off = new Set(nsfw().off ?? []);
-        if (count) count.textContent = `${NSFW_THEMES.filter((t) => !off.has(t.text)).length} of ${NSFW_THEMES.length} on`;
-    };
-    const setOff = (off) => {
-        nsfw().off = [...off];
-        saveSettingsDebounced();
-        showCount();
-        evaluateState();
-    };
-    if (list) {
-        const off = new Set(nsfw().off ?? []);
-        list.replaceChildren(...NSFW_THEMES.map((theme) => {
-            const label = document.createElement('label');
-            label.className = 'checkbox_label vohad-nsfw-theme';
-            const box = document.createElement('input');
-            box.type = 'checkbox';
-            box.checked = !off.has(theme.text);
-            box.dataset.theme = theme.text;
-            box.addEventListener('change', () => {
-                const current = new Set(nsfw().off ?? []);
-                if (box.checked) current.delete(theme.text);
-                else current.add(theme.text);
-                setOff(current);
-            });
-            const text = document.createElement('span');
-            text.textContent = theme.text === VANILLA_THEME ? `${theme.text} ×${theme.weight}` : theme.text;
-            label.append(box, text);
-            return label;
-        }));
-    }
-    const tickAll = (on) => {
-        list?.querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = on; });
-        setOff(on ? [] : NSFW_THEMES.map((t) => t.text));
-    };
-    document.getElementById('vohad_nsfw_all')?.addEventListener('click', () => tickAll(true));
-    document.getElementById('vohad_nsfw_none')?.addEventListener('click', () => tickAll(false));
-    showCount();
-    bindInput('#vohad_nsfw_mine', () => nsfw().mine, (v) => { nsfw().mine = v; }, evaluateState);
-    showNsfw();
 
     // World trackers
     const clampInt = (value, min, max, fallback) => {
         const number = parseInt(value, 10);
         return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
     };
-    bindCheckbox('#vohad_world_enabled', () => settings.world.enabled, (v) => { settings.world.enabled = v; }, refreshWorld);
-    bindInput('#vohad_world_frequency', () => settings.world.frequency, (v) => { settings.world.frequency = clampInt(v, 0, 50, WORLD_DEFAULTS.frequency); }, refreshWorld);
+    bindCheckbox('#momentum_world_enabled', () => settings.world.enabled, (v) => { settings.world.enabled = v; }, refreshWorld);
+    bindInput('#momentum_world_frequency', () => settings.world.frequency, (v) => { settings.world.frequency = clampInt(v, 0, 50, WORLD_DEFAULTS.frequency); }, refreshWorld);
     bindWorldProfileDropdown(settings);
-    bindInput('#vohad_world_context', () => settings.world.contextMessages, (v) => { settings.world.contextMessages = clampInt(v, 1, 30, WORLD_DEFAULTS.contextMessages); });
-    bindInput('#vohad_world_tokens', () => settings.world.maxTokens, (v) => { settings.world.maxTokens = clampInt(v, 200, 16000, WORLD_DEFAULTS.maxTokens); });
-    bindCheckbox('#vohad_world_inject', () => settings.world.injectPrompt, (v) => { settings.world.injectPrompt = v; }, refreshWorld);
-    bindInput('#vohad_world_depth', () => settings.world.depth, (v) => { settings.world.depth = clampInt(v, 0, 10, WORLD_DEFAULTS.depth); }, refreshWorld);
-    bindCheckbox('#vohad_world_wait', () => settings.world.waitForUpdate, (v) => { settings.world.waitForUpdate = v; });
-    bindCheckbox('#vohad_world_sheets', () => settings.world.readSheets, (v) => { settings.world.readSheets = v; }, refreshWorld);
-    bindCheckbox('#vohad_world_bar', () => settings.world.showBar, (v) => { settings.world.showBar = v; }, refreshWorld);
-    bindCheckbox('#vohad_world_pixel', () => settings.world.pixelStyle, (v) => { settings.world.pixelStyle = v; }, refreshWorld);
+    bindInput('#momentum_world_context', () => settings.world.contextMessages, (v) => { settings.world.contextMessages = clampInt(v, 1, 30, WORLD_DEFAULTS.contextMessages); });
+    bindInput('#momentum_world_tokens', () => settings.world.maxTokens, (v) => { settings.world.maxTokens = clampInt(v, 200, 16000, WORLD_DEFAULTS.maxTokens); });
+    bindCheckbox('#momentum_world_inject', () => settings.world.injectPrompt, (v) => { settings.world.injectPrompt = v; }, refreshWorld);
+    bindInput('#momentum_world_depth', () => settings.world.depth, (v) => { settings.world.depth = clampInt(v, 0, 10, WORLD_DEFAULTS.depth); }, refreshWorld);
+    bindCheckbox('#momentum_world_wait', () => settings.world.waitForUpdate, (v) => { settings.world.waitForUpdate = v; });
+    bindCheckbox('#momentum_world_sheets', () => settings.world.readSheets, (v) => { settings.world.readSheets = v; }, refreshWorld);
+    bindCheckbox('#momentum_world_bar', () => settings.world.showBar, (v) => { settings.world.showBar = v; }, refreshWorld);
 }
 
 /**
@@ -506,7 +400,7 @@ async function init() {
     migrateDefaults(getSettings());
     initEngine(getSettings, { onCheck: () => showSetupCheck(getSettings), zone: getWorldZone, continueChat: continueInNewChat, debug: () => showDebugInfo(getSettings) });
     initWorld(getSettings, { inCombat: () => Boolean(currentState.inCombat), npcInfo: engineNpcInfo });
-    globalThis.vohadInterceptor = vohadInterceptor;
+    globalThis.momentumInterceptor = momentumInterceptor;
     addStopBattleButton();
 
     try {
@@ -520,7 +414,7 @@ async function init() {
             }
         }
     } catch (err) {
-        console.error('[VOHAD Companion] Failed to load settings.html:', err);
+        console.error('[Momentum Companion] Failed to load settings.html:', err);
     }
 
     eventSource.on(event_types.MESSAGE_RECEIVED, evaluateState);
@@ -537,7 +431,7 @@ async function init() {
     eventSource.on(event_types.MORE_MESSAGES_LOADED, redrawEngine);
 
     resetProfileState();
-    console.log('[VOHAD Companion] Loaded.');
+    console.log('[Momentum Companion] Loaded.');
 }
 
 jQuery(async () => {

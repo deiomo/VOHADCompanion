@@ -65,7 +65,7 @@ function currentRect(hud) {
 function onPointerDown(event) {
     const hud = event.currentTarget;
     if (!hud.classList.contains('is-floating') || event.button !== 0) return;
-    const bar = event.target.closest('.vohad-hud-top');
+    const bar = event.target.closest('.momentum-hud-top');
     if (bar && !event.target.closest('button')) {
         // Two quick presses on the bar: back to the default spot. (A pointer capture would
         // send the dblclick event to the window itself, so it's detected here.)
@@ -123,7 +123,7 @@ function fit(rect) {
 }
 
 function onWindowResize() {
-    const hud = document.querySelector('#vohad-hud.is-floating');
+    const hud = document.querySelector('#momentum-hud.is-floating');
     if (!hud) return;
     // Never moved: recompute the default spot (beside the chat if there's room now).
     if (!placedByUser) saved = defaultRect();
@@ -138,8 +138,8 @@ function onWindowResize() {
 export function placeHud(hud, options) {
     lastOptions = options;
     const { floating, host } = options;
-    if (!hud.dataset.vohadWindow) {
-        hud.dataset.vohadWindow = '1';
+    if (!hud.dataset.momentumWindow) {
+        hud.dataset.momentumWindow = '1';
         hud.addEventListener('pointerdown', onPointerDown);
         hud.addEventListener('pointermove', onPointerMove);
         hud.addEventListener('pointerup', onPointerUp);
